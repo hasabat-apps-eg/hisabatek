@@ -6,6 +6,8 @@ import { refresh } from '../bus.js';
 import { printPackingSlip } from '../print.js';
 import { L } from '../labels.js';
 
+let draftItems = [];
+
 const BADGE = {
   new: 'var(--brandsoft);color:var(--brandink)',
   sent: 'var(--goldsoft);color:#7A5518',
@@ -20,6 +22,7 @@ export function render(root, route) {
 }
 
 function list(root) {
+  draftItems = [];
   const st = orderStats();
   const orders = [...state().orders].sort((a, b) => new Date(b.at) - new Date(a.at));
   root.innerHTML = `
@@ -138,9 +141,8 @@ function editor(root, id) {
     const p = product(pid);
     if (!p) { toast('اختار صنف', 'err'); return; }
     if (isNew) {
-      const list = (window.__oItems || []).slice();
-      list.push({ pid: p.id, name: p.name, unit: p.unit, qty, price: p.price, cost: n(p.cost) });
-      window.__oItems = list;
+      draftItems.push({ pid: p.id, name: p.name, unit: p.unit, qty, price: p.price, cost: n(p.cost) });
+      const list = draftItems;
       // نعرض الأصناف المضافة قبل الحفظ
       const box = root.querySelector('#o-items');
       const html = list.map((it) => `<div class="cart-line" style="padding:6px 0"><div class="grow"><div class="li-title">${esc(it.name)}</div><div class="small muted">${it.qty} × ${money(it.price, false)}</div></div><div class="amount">${money(n(it.qty) * n(it.price), false)}</div></div>`).join('');
@@ -190,7 +192,7 @@ function editor(root, id) {
     });
   } else {
     root.querySelector('#o-save').onclick = () => {
-      const items = window.__oItems || [];
+      const items = draftItems.slice();
       const name = root.querySelector('#o-name').value.trim();
       if (!name) { toast('اكتب اسم العميل', 'err'); return; }
       if (!items.length) { toast('ضيف صنف واحد على الأقل', 'err'); return; }
@@ -204,7 +206,7 @@ function editor(root, id) {
         method, note: root.querySelector('#o-note').value.trim(),
         items,
       });
-      window.__oItems = null;
+      draftItems = [];
       toast('تم حفظ الأوردر #' + created.no, 'ok');
       refresh(); go('/order/' + created.id);
     };

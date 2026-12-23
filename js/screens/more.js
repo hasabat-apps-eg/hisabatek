@@ -10,7 +10,7 @@ import { contactHTML } from '../contact.js';
 import { diagRows, bugReportLink, platform } from '../diag.js';
 import { APP_VERSION } from '../config.js';
 import { checkUpdate } from '../update.js';
-import { L } from '../labels.js';
+import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
 
 export function render(root, route) {
@@ -123,7 +123,7 @@ function setup(root) {
           <button data-p="restaurant" class="${s.preset === 'clothes' ? '' : 'on'}">مطعم / كافيه</button>
           <button data-p="clothes" class="${s.preset === 'clothes' ? 'on' : ''}">محل ملابس</button>
         </div>
-        <div class="hint">${L().typeNote} كل بياناتك بتفضل زي ما هي لو غيّرت النوع بعدين.</div>
+        <div class="hint" id="su-type-note">${L().typeNote} كل بياناتك بتفضل زي ما هي لو غيّرت النوع بعدين.</div>
       </div>
       <div class="inline2">
         <div class="field"><label>التليفون</label><input class="input" id="su-phone" inputmode="tel" value="${esc(s.phone)}" placeholder="01xxxxxxxxx"></div>
@@ -141,6 +141,8 @@ function setup(root) {
   root.querySelectorAll('#su-preset button').forEach((b) => b.onclick = () => {
     preset = b.dataset.p;
     root.querySelectorAll('#su-preset button').forEach((x) => x.classList.toggle('on', x === b));
+    const note = root.querySelector('#su-type-note');
+    if (note) note.textContent = LABELS[preset === 'clothes' ? 'clothes' : 'restaurant'].typeNote + ' كل بياناتك بتفضل زي ما هي لو غيّرت النوع بعدين.';
   });
   root.querySelector('#su-install').onclick = () => go('/install');
   root.querySelector('#su-go').onclick = () => {
