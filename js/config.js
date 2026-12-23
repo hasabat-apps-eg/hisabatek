@@ -27,5 +27,5 @@ export const LICENSE_LIST_URL = 'license/revoked.json';
 
 // ── الإصدار ──────────────────────────────────────────────────
 // لازم يطابق version.json في نفس الإصدار
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 export const VERSION_URL = 'version.json';
