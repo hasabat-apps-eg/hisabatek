@@ -16,6 +16,7 @@ export function render(root, route) {
   if (route.name === 'license') return license(root);
   if (route.name === 'backup') return backup(root);
   if (route.name === 'setup') return setup(root);
+  if (route.name === 'install') return installScreen(root);
   return hub(root);
 }
 
@@ -91,9 +92,7 @@ function hub(root) {
   root.querySelectorAll('[data-go]').forEach((el) => el.onclick = () => go(el.dataset.go));
   const upd = root.querySelector('[data-updates]'); if (upd) upd.onclick = () => updatesSheet();
   const bug = root.querySelector('[data-bug]'); if (bug) bug.onclick = () => openBug();
-  root.querySelector('#install').onclick = () => {
-    if (!installApp()) toast('اتبع خطوات المتصفح لإضافة التطبيق للشاشة الرئيسية');
-  };
+  root.querySelector('#install').onclick = () => go('/install');
   root.querySelector('[data-about]').onclick = () => sheet({
     title: 'عن حساباتك',
     body: `<p class="small" style="line-height:1.8">حساباتك — برنامج حسابات عربي للمطاعم ومحلات الملابس.<br>
@@ -132,6 +131,7 @@ function setup(root) {
         <div class="hint">الكاش اللي موجود في الدرج دلوقتي، بيتحسب في النقدية.</div></div>
     </div>
     <button class="btn btn-primary btn-block" id="su-go" style="margin-top:16px">يلا نبدأ</button>
+    <button class="btn btn-ghost btn-block btn-sm" id="su-install" style="margin-top:10px">ثبّت التطبيق على موبايلك</button>
     <div class="small muted center" style="margin-top:12px">7 أيام تجربة مجانية · من غير بطاقة</div>
   `;
   let preset = s.preset;
@@ -139,6 +139,7 @@ function setup(root) {
     preset = b.dataset.p;
     root.querySelectorAll('#su-preset button').forEach((x) => x.classList.toggle('on', x === b));
   });
+  root.querySelector('#su-install').onclick = () => go('/install');
   root.querySelector('#su-go').onclick = () => {
     const name = root.querySelector('#su-name').value.trim();
     if (!name) { toast('اكتب اسم المحل', 'err'); return; }
@@ -410,4 +411,51 @@ function updatesSheet() {
       };
     },
   });
+}
+
+/* ---------------- تثبيت التطبيق: آيفون وأندرويد ---------------- */
+function installScreen(root) {
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const steps = (list) => list.map((t, i) => `<div class="step"><span class="step-n">${i + 1}</span><span>${t}</span></div>`).join('');
+  root.innerHTML = `
+    <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>ثبّت التطبيق على موبايلك</h1>
+      <div class="sub">التطبيق بيشتغل من المتصفح، وبيتثبت زي أي تطبيق عادي</div></div></div>
+
+    <div class="card pad" style="border:2px solid ${ios ? 'var(--brand)' : 'var(--line)'}">
+      <div class="row" style="gap:10px;margin-bottom:10px">
+        <span class="avatar gray" style="background:var(--paper2)"><svg viewBox="0 0 24 24" style="width:20px;height:20px"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 19.4h2"/></svg></span>
+        <div class="grow"><div class="li-title">آيفون / آيباد (Safari)</div><div class="li-sub">لازم Safari مش متصفح تاني</div></div>
+        ${ios ? '<span class="chip on">إنت عليه</span>' : ''}
+      </div>
+      ${steps([
+        'افتح التطبيق في <b>Safari</b>.',
+        'اضغط زر المشاركة <b>⬆︎</b> اللي تحت في الشريط.',
+        'اختار <b>«إضافة إلى الشاشة الرئيسية»</b> (Add to Home Screen).',
+        'اضغط <b>«إضافة»</b>، والأيقونة هتظهر مع تطبيقاتك.',
+      ])}
+    </div>
+
+    <div class="card pad" style="margin-top:12px;border:2px solid ${ios ? 'var(--line)' : 'var(--brand)'}">
+      <div class="row" style="gap:10px;margin-bottom:10px">
+        <span class="avatar gray" style="background:var(--paper2)"><svg viewBox="0 0 24 24" style="width:20px;height:20px"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M10 19.4h4"/></svg></span>
+        <div class="grow"><div class="li-title">أندرويد (Chrome)</div><div class="li-sub">أو أي متصفح بيشغل تطبيقات الويب</div></div>
+        ${ios ? '' : '<span class="chip on">إنت عليه</span>'}
+      </div>
+      ${steps([
+        'افتح التطبيق في <b>Chrome</b>.',
+        'اضغط الثلاث نقط <b>⋮</b> فوق على اليمين.',
+        'اختار <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.',
+        'أو استنى شريط «ثبّت التطبيق» اللي بيظهر تحت واضغط عليه.',
+      ])}
+    </div>
+
+    <button class="btn btn-primary btn-block" id="do-install" style="margin-top:14px">ثبّت دلوقتي</button>
+    <div class="hint" style="margin-top:10px;text-align:center">بعد التثبيت هتلاقي أيقونة «حساباتك» مع تطبيقاتك، وبتفتح على طول من غير شريط المتصفح. بياناتك بتفضل على الجهاز زي ما هي.</div>
+    <div style="height:20px"></div>
+  `;
+  root.querySelector('#bk').onclick = () => go('/more');
+  root.querySelector('#do-install').onclick = () => {
+    if (isStandalone()) { toast('التطبيق متثبت بالفعل', 'ok'); return; }
+    if (!installApp()) toast(ios ? 'من زر المشاركة اختار «إضافة إلى الشاشة الرئيسية»' : 'من قائمة المتصفح اختار «تثبيت التطبيق»');
+  };
 }

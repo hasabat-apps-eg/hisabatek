@@ -19,13 +19,13 @@ import * as ops from './screens/ops.js';
 const SCREENS = {
   home, sale, products, product: products,
   people, customer: people, supplier: people,
-  more, settings: more, setup: more, license: more, backup: more,
+  more, settings: more, setup: more, license: more, backup: more, install: more,
   purchases: ops, expenses: ops, invoices: ops, invoice: ops,
 };
 const TABS = {
   home: 'home', sale: 'sale', products: 'products', product: 'products',
   people: 'people', customer: 'people', supplier: 'people',
-  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', setup: '',
+  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', install: 'more', setup: '',
 };
 
 let deferredInstall = null;
