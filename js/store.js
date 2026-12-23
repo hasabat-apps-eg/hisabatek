@@ -15,7 +15,7 @@ export function freshState() {
       name: '', phone: '', address: '', taxNo: '', logo: '',
       preset: 'restaurant', thanks: 'شكراً لتعاملكم معنا', lowStock: 5, openingCash: 0,
     },
-    products: [], customers: [], suppliers: [],
+    products: [], customers: [], suppliers: [], employees: [],
     sales: [], purchases: [], payments: [], expenses: [],
     counters: { sale: 1, purchase: 1 },
     license: { deviceId: '', trialStart: null, activatedUntil: null, code: '' },
@@ -28,7 +28,7 @@ function migrate(data) {
   d.shop = Object.assign({}, base.shop, data && data.shop);
   d.counters = Object.assign({}, base.counters, data && data.counters);
   d.license = Object.assign({}, base.license, data && data.license);
-  ['products', 'customers', 'suppliers', 'sales', 'purchases', 'payments', 'expenses'].forEach((k) => {
+  ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses'].forEach((k) => {
     if (!Array.isArray(d[k])) d[k] = [];
   });
   d.v = 1;
@@ -79,6 +79,17 @@ export function setPref(k, v) {
 export const product = (id) => S.products.find((p) => p.id === id);
 export const customer = (id) => S.customers.find((c) => c.id === id);
 export const supplier = (id) => S.suppliers.find((s) => s.id === id);
+export const employee = (id) => S.employees.find((e) => e.id === id);
+
+export function addEmployee(data) {
+  const e = Object.assign({ id: uid('e_'), name: '', active: 1 }, data);
+  S.employees.push(e); save(); return e;
+}
+export function updateEmployee(id, patch) {
+  const e = employee(id);
+  if (e) { Object.assign(e, patch); save(); }
+  return e;
+}
 
 export function priceFor(p, wholesale) {
   if (!p) return 0;

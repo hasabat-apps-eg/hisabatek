@@ -39,6 +39,7 @@ export function invoiceHTML(sale, layout = 'a4') {
       </div>
       <div class="meta"><span>فاتورة #${sale.no}</span><span>${fmtDate(sale.at)} ${fmtTime(sale.at)}</span></div>
       <div class="meta"><span>${esc(cust)}</span><span>${payLbl}${sale.table ? ' · طاولة ' + esc(sale.table) : ''}</span></div>
+      ${sale.empName ? `<div class="meta"><span>الموظف: ${esc(sale.empName)}</span></div>` : ''}
       <table class="items">
         <thead><tr><th>الصنف</th><th style="width:16mm;text-align:center">كمية</th><th style="width:18mm;text-align:left">إجمالي</th></tr></thead>
         <tbody>
@@ -86,6 +87,7 @@ export function invoiceHTML(sale, layout = 'a4') {
       <div class="box">
         <div style="font-weight:700;margin-bottom:2px">بيانات الفاتورة</div>
         <div>عدد الأصناف: ${rows.length}</div>
+        ${sale.empName ? `<div>الموظف: ${esc(sale.empName)}</div>` : ''}
         <div class="muted2">${sale.note ? esc(sale.note) : '—'}</div>
       </div>
     </div>

@@ -5,6 +5,9 @@ import { ensureLicense, licenseStatus, activate } from './license.js';
 import { current, go } from './nav.js';
 import { payBoxHTML, bindPayBox } from './paybox.js';
 import { checkRevoked } from './revoke.js';
+import { logError, bugReportLink } from './diag.js';
+import { checkUpdate } from './update.js';
+import { APP_VERSION } from './config.js';
 import { bindRender, refresh } from './bus.js';
 import * as home from './screens/home.js';
 import * as sale from './screens/sale.js';
@@ -79,7 +82,10 @@ export function render() {
     mod.render(view, route);
   } catch (e) {
     console.error(e);
-    view.innerHTML = `<div class="empty">حصل خطأ في العرض<br><span class="small">${esc(e.message)}</span></div>`;
+    view.innerHTML = `<div class="empty">حصل خطأ في العرض<br><span class="small">${esc(e.message)}</span>
+      <div style="margin-top:12px"><button class="btn btn-soft btn-sm" id="err-bug">بلغ عن مشكلة</button></div></div>`;
+    const eb = view.querySelector('#err-bug');
+    if (eb) eb.onclick = () => { const u = bugReportLink(); if (u) window.open(u, '_blank', 'noopener'); };
   }
   window.scrollTo(0, 0);
 }
@@ -153,6 +159,34 @@ function renderLock(kind) {
   };
 }
 
+/* ---------------- شريط التحديث ---------------- */
+function showBar({ id, text, action, onAction }) {
+  if (document.getElementById(id)) return;
+  const el = h(`<div class="updatebar" id="${id}">
+    <div class="ub-txt">${text}</div>
+    <button class="btn btn-primary btn-sm">${action}</button>
+    <button class="ub-x" aria-label="إغلاق">✕</button>
+  </div>`);
+  document.body.appendChild(el);
+  el.querySelector('.btn').onclick = () => { onAction(); };
+  el.querySelector('.ub-x').onclick = () => el.remove();
+}
+
+function wireUpdates() {
+  checkUpdate().then((u) => {
+    if (!u) return;
+    showBar({
+      id: 'bar-update',
+      text: `في نسخة جديدة ${esc(u.version)}`,
+      action: u.apkUrl ? 'تحميل' : 'شوف الجديد',
+      onAction: () => {
+        if (u.apkUrl) window.open(u.apkUrl, '_blank', 'noopener');
+        else { go('/more'); }
+      },
+    });
+  });
+}
+
 /* ---------------- تثبيت التطبيق ---------------- */
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
 export function installApp() {
@@ -184,13 +218,33 @@ function boot() {
   else render();
   maybeLock();
   checkRevoked().then((r) => { if (r.revoked) { revoked = true; maybeLock(); } });
+  wireUpdates();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
 
+window.addEventListener('error', (e) => logError(e.message || 'خطأ غير معروف'));
+window.addEventListener('unhandledrejection', (e) => logError((e.reason && e.reason.message) || String(e.reason || 'خطأ')));
+
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) {
+          showBar({ id: 'bar-reload', text: 'التحديث جاهز', action: 'تحديث', onAction: () => location.reload() });
+        }
+      });
+      reg.update().catch(() => {});
+      let last = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - last > 3600000) {
+          last = Date.now();
+          reg.update().catch(() => {});
+        }
+      });
+    } catch (e) { console.warn('SW', e); }
   });
 }

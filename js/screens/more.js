@@ -1,11 +1,15 @@
 // المزيد: الإعدادات، الترخيص، النسخ الاحتياطي، التهيئة
 import { esc, money, n, num, toast, sheet, confirmBox, copyText, download, fmtDate, daysBetween } from '../util.js';
-import { state, save, replaceState, freshState, prefs, setPref, cashInHand, receivables, payables } from '../store.js';
+import { state, save, replaceState, freshState, prefs, setPref, cashInHand, receivables, payables, addEmployee, updateEmployee } from '../store.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { licenseStatus, activate, prettyCode, TRIAL_DAYS, ensureLicense } from '../license.js';
 import { isStandalone, installApp } from '../app.js';
 import { payBoxHTML, bindPayBox } from '../paybox.js';
+import { contactHTML } from '../contact.js';
+import { diagRows, bugReportLink, platform } from '../diag.js';
+import { APP_VERSION } from '../config.js';
+import { checkUpdate } from '../update.js';
 
 export function render(root, route) {
   if (route.name === 'settings') return settings(root);
@@ -77,11 +81,16 @@ function hub(root) {
           <div class="li-sub">${isStandalone() ? 'التطبيق متثبت بالفعل' : 'أندرويد: من قائمة المتصفح · آيفون: مشاركة ← إضافة للشاشة الرئيسية'}</div></div>
         <div class="li-end muted">›</div>
       </div>
-      ${row(I.info, 'عن حساباتك', 'الإصدار 1.0 · يعمل بدون إنترنت', '', 'data-about')}
+      ${row(I.down, 'التحديثات', 'النسخة ' + APP_VERSION + ' · شوف الجديد', '', 'data-updates')}
+      ${row(I.info, 'بلغ عن مشكلة', 'ابعتلنا التفاصيل على واتساب', '', 'data-bug')}
+      ${row(I.info, 'عن حساباتك', 'الإصدار ' + APP_VERSION + ' · يعمل بدون إنترنت', '', 'data-about')}
     </div>
+    ${contactHTML({ sub: 'للدعم والاستفسار', compact: true })}
     <div style="height:20px"></div>
   `;
   root.querySelectorAll('[data-go]').forEach((el) => el.onclick = () => go(el.dataset.go));
+  const upd = root.querySelector('[data-updates]'); if (upd) upd.onclick = () => updatesSheet();
+  const bug = root.querySelector('[data-bug]'); if (bug) bug.onclick = () => openBug();
   root.querySelector('#install').onclick = () => {
     if (!installApp()) toast('اتبع خطوات المتصفح لإضافة التطبيق للشاشة الرئيسية');
   };
@@ -176,6 +185,31 @@ function settings(root) {
         </div>
       </div>
     </div>
+    <div class="section-title"><span>الموظفين</span></div>
+    <div class="card pad">
+      <div class="hint" style="margin-bottom:10px">اختار الموظف في شاشة البيع واسمه يطبع على الفاتورة. اختياري تماماً — محل بيشتغل لوحده مش محتاج يضيف حد.</div>
+      <div id="emp-list">
+        ${(state().employees || []).length ? (state().employees || []).map((e) => `<div class="list-item" data-emp="${e.id}" style="padding-inline:0">
+          <div class="avatar ${e.active === 0 ? 'gray' : ''}">${esc((e.name || '?').slice(0, 1))}</div>
+          <div class="grow"><div class="li-title">${esc(e.name)}</div><div class="li-sub">${e.active === 0 ? 'موقوف' : 'نشط'}</div></div>
+          <button class="btn btn-sm btn-ghost" data-emp-edit="${e.id}">تعديل</button>
+          <button class="btn btn-sm btn-soft" data-emp-toggle="${e.id}">${e.active === 0 ? 'تشغيل' : 'إيقاف'}</button>
+        </div>`).join('') : '<div class="small muted">مفيش موظفين مضافين</div>'}
+      </div>
+      <button class="btn btn-soft btn-block btn-sm" id="emp-add" style="margin-top:10px">+ إضافة موظف</button>
+    </div>
+
+    <div class="section-title"><span>التحديث والتشخيص</span></div>
+    <div class="card pad">
+      <div class="diag">${diagRows().map(([k, v]) => `<div class="diag-row"><span>${k}</span><b dir="auto">${esc(v)}</b></div>`).join('')}</div>
+      <div class="row" style="gap:8px;margin-top:12px">
+        <button class="btn btn-soft btn-sm grow" id="st-whatsnew">شوف الجديد</button>
+        <button class="btn btn-ghost btn-sm grow" id="st-bug">بلغ عن مشكلة</button>
+      </div>
+    </div>
+
+    ${contactHTML({ sub: 'للدعم والاستفسار', compact: true })}
+
     <button class="btn btn-primary btn-block" id="st-save" style="margin-top:14px">حفظ الإعدادات</button>
     <button class="btn btn-danger btn-block" id="st-reset" style="margin-top:8px">مسح كل البيانات</button>
     <div style="height:20px"></div>
@@ -208,6 +242,27 @@ function settings(root) {
   };
   const ld = root.querySelector('#logo-del');
   if (ld) ld.onclick = () => { s.logo = ''; save(); settings(root); };
+  const ea = root.querySelector('#emp-add');
+  if (ea) ea.onclick = () => {
+    const name = (prompt('اسم الموظف') || '').trim();
+    if (!name) return;
+    addEmployee({ name });
+    settings(root); toast('تم إضافة الموظف', 'ok');
+  };
+  root.querySelectorAll('[data-emp-edit]').forEach((b) => b.onclick = () => {
+    const e = state().employees.find((x) => x.id === b.dataset.empEdit);
+    const name = (prompt('اسم الموظف', e ? e.name : '') || '').trim();
+    if (!name) return;
+    updateEmployee(b.dataset.empEdit, { name });
+    settings(root);
+  });
+  root.querySelectorAll('[data-emp-toggle]').forEach((b) => b.onclick = () => {
+    const e = state().employees.find((x) => x.id === b.dataset.empToggle);
+    updateEmployee(b.dataset.empToggle, { active: e && e.active === 0 ? 1 : 0 });
+    settings(root);
+  });
+  const wn = root.querySelector('#st-whatsnew'); if (wn) wn.onclick = () => updatesSheet();
+  const bg = root.querySelector('#st-bug'); if (bg) bg.onclick = () => openBug();
   root.querySelector('#st-save').onclick = () => {
     s.name = root.querySelector('#st-name').value.trim() || s.name;
     s.phone = root.querySelector('#st-phone').value.trim();
@@ -260,6 +315,7 @@ function license(root) {
       <button class="btn btn-primary btn-block" id="lc-go" style="margin-top:10px">تنشيط</button>
       <div class="hint" style="margin-top:8px">الكود بيشتغل على الجهاز ده بس، وبدون إنترنت.</div>
     </div>
+    ${contactHTML({ sub: 'لو محتاج مساعدة في التنشيط' })}
     <div style="height:20px"></div>
   `;
   root.querySelector('#bk').onclick = () => go('/more');
@@ -324,4 +380,34 @@ function backup(root) {
     };
     rd.readAsText(f);
   };
+}
+
+function openBug() {
+  const url = bugReportLink();
+  if (!url) { toast('مفيش رقم خدمة عملاء متسجل', 'err'); return; }
+  window.open(url, '_blank', 'noopener');
+}
+
+function updatesSheet() {
+  const info = prefs().versionInfo || {};
+  const notes = info.notes || 'أول إصدار من حساباتك.';
+  sheet({
+    title: 'شوف الجديد',
+    body: `<div class="card pad" style="box-shadow:none;border:1px solid var(--line)">
+        <div class="li-title">الإصدار ${esc(info.version || APP_VERSION)}</div>
+        <div class="li-sub">${esc(info.buildDate || '')}</div>
+        <p class="small" style="margin-top:8px;line-height:1.8">${esc(notes)}</p>
+      </div>
+      <div class="small muted" style="margin-top:12px;line-height:1.8">التطبيق بيحدّث نفسه أوتوماتيك لما تفتحه والنت شغال. لو في نسخة أندرويد جديدة هيظهرلك شريط «في نسخة جديدة».</div>`,
+    foot: `<div class="row" style="gap:8px"><button class="btn btn-soft grow" id="chk">اتأكد من التحديث</button><button class="btn btn-ghost" data-x>تمام</button></div>`,
+    onMount(el, close) {
+      el.querySelector('[data-x]').onclick = close;
+      el.querySelector('#chk').onclick = async () => {
+        const u = await checkUpdate();
+        if (!u) { toast('النسخة محدّثة', 'ok'); return; }
+        toast('في نسخة جديدة ' + u.version, 'ok');
+        if (u.apkUrl) window.open(u.apkUrl, '_blank', 'noopener');
+      };
+    },
+  });
 }

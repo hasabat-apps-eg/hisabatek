@@ -1,19 +1,21 @@
 // شاشة البيع السريع
 import { h, esc, money, n, r2, toast, sheet, num, confirmBox } from '../util.js';
-import { state, priceFor, product, customer, addCustomer, createSale, save, customerBalance } from '../store.js';
+import { state, priceFor, product, customer, addCustomer, createSale, save, customerBalance, employee, prefs, setPref } from '../store.js';
 import { go } from '../nav.js';
 import { printInvoice, shareInvoice } from '../print.js';
 
 let cart = [];
-let opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '' };
+let opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '', emp: '' };
 let filter = '';
 let cat = '';
 
 export function openSale() {
   cart = [];
-  opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '' };
+  opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '', emp: prefs().lastEmp || '' };
   filter = ''; cat = '';
 }
+
+function activeEmps() { return (state().employees || []).filter((e) => e.active !== 0 && e.name); }
 
 function cust() { return opts.cid ? customer(opts.cid) : null; }
 function wholesale() { const c = cust(); return !!(c && c.wholesale); }
@@ -273,6 +275,11 @@ function openCheckout(root) {
       </div>
     </div>
     ${preset === 'restaurant' ? `<div class="field"><label>رقم الطاولة (اختياري)</label><input class="input" id="table" inputmode="numeric" value="${esc(opts.table)}" placeholder="مثال: 4"></div>` : ''}
+    ${activeEmps().length ? `<div class="field"><label>الموظف (اختياري)</label>
+      <select class="input" id="emp-sel">
+        <option value="">بدون</option>
+        ${activeEmps().map((e) => `<option value="${e.id}" ${opts.emp === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
+      </select></div>` : ''}
     <div class="field"><label>ملاحظة (اختياري)</label><input class="input" id="note" value="${esc(opts.note)}" placeholder=""></div>
     <div class="totrow big"><span>الإجمالي المطلوب</span><span class="amount">${money(t.total)}</span></div>
   `;
@@ -293,6 +300,8 @@ function openCheckout(root) {
       if (sel) sel.onchange = () => { opts.cid = sel.value; reprice(); };
       const ac = el.querySelector('#add-cust');
       if (ac) ac.onclick = () => { quickCustomer((c) => { sel.innerHTML += `<option value="${c.id}" selected>${esc(c.name)}</option>`; opts.cid = c.id; reprice(); }); };
+      const empSel = el.querySelector('#emp-sel');
+      if (empSel) empSel.onchange = () => { opts.emp = empSel.value; };
       const tableEl = el.querySelector('#table');
       const noteEl = el.querySelector('#note');
       const doSave = (print) => {
@@ -302,11 +311,14 @@ function openCheckout(root) {
         if (opts.method === 'credit' && !opts.cid) { toast('اختر العميل للفاتورة الآجلة', 'err'); return; }
         if (opts.method === 'credit' && paid > t.total) { toast('المدفوع أكبر من الإجمالي', 'err'); return; }
         const c = opts.cid ? customer(opts.cid) : null;
+        const emp = opts.emp ? employee(opts.emp) : null;
+        if (opts.emp) setPref('lastEmp', opts.emp);
         const sale = createSale({
           items: cart.map((l) => ({ pid: l.pid, name: l.name, unit: l.unit, qty: l.qty, price: l.price, cost: l.cost, varLabel: l.varLabel || '' })),
           sub: t.sub, disc: t.disc, total: t.total, costTotal: t.cost,
           paid: r2(paid), method: opts.method, cid: opts.cid || '', customerName: c ? c.name : '', customerPhone: c ? c.phone : '',
           table: tableEl ? tableEl.value.trim() : '', note: noteEl.value.trim(),
+          empId: emp ? emp.id : '', empName: emp ? emp.name : '',
         });
         close();
         openSale();
@@ -322,26 +334,42 @@ function openCheckout(root) {
 
 function doneSheet(sale, print) {
   const rem = r2(sale.total - sale.paid);
+  const last = prefs().printLayout === 'a4' ? 'a4' : '80';
+  const other = last === '80' ? 'a4' : '80';
+  const auto = prefs().autoPrint === true;
+  const lbl = (l) => (l === '80' ? 'طباعة ٨٠ مم' : 'طباعة A4');
   const sh = sheet({
     title: 'تم حفظ الفاتورة',
-    body: `<div class="center" style="padding:10px 0 4px">
+    body: `<div class="center" style="padding:6px 0 2px">
       <div class="avatar" style="margin:0 auto 10px;width:56px;height:56px;border-radius:18px;background:var(--oksoft);color:#15613C">
         <svg viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M20 6 9 17l-5-5"/></svg></div>
-      <div style="font-size:20px;font-weight:700">${money(sale.total)}</div>
-      <div class="small muted">فاتورة #${sale.no} · ${sale.method === 'credit' ? 'آجل' : 'كاش'}${rem > 0 ? ' · متبقي ' + money(rem) : ''}</div>
+      <div class="small muted">فاتورة رقم</div>
+      <div style="font-size:15px;font-weight:700">#${sale.no}</div>
+      <div style="font-size:26px;font-weight:800;margin-top:4px">${money(sale.total)}</div>
+      <div class="small muted" style="margin-top:2px">${sale.method === 'credit' ? 'آجل' : 'كاش'}${rem > 0 ? ' · متبقي ' + money(rem) : ''}${sale.empName ? ' · ' + esc(sale.empName) : ''}</div>
     </div>
-    <div class="stack" style="margin-top:14px">
-      <button class="btn btn-ghost btn-block" data-pr="a4">طباعة فاتورة A4</button>
-      <button class="btn btn-ghost btn-block" data-pr="80">طباعة إيصال 80 مم</button>
+    <div class="stack" style="margin-top:16px">
+      <button class="btn btn-primary btn-block btn-lg" data-pr="${last}">
+        <svg viewBox="0 0 24 24" style="width:19px;height:19px"><path d="M7 9V4h10v5"/><path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7v-7Z"/></svg>
+        ${lbl(last)}
+      </button>
+      <button class="btn btn-ghost btn-block" data-pr="${other}">${lbl(other)}</button>
       <button class="btn btn-soft btn-block" data-share>مشاركة الفاتورة</button>
-    </div>`,
+    </div>
+    <label class="row" style="gap:8px;padding:12px 2px 0;font-size:13px;color:var(--ink2)">
+      <input type="checkbox" id="auto-print" style="width:20px;height:20px" ${auto ? 'checked' : ''}> اطبع تلقائي بعد البيع
+    </label>`,
     foot: `<button class="btn btn-primary btn-block" data-new>فاتورة جديدة</button>`,
     onMount(el, close) {
-      el.querySelectorAll('[data-pr]').forEach((b) => b.onclick = () => printInvoice(sale, b.dataset.pr));
+      el.querySelectorAll('[data-pr]').forEach((b) => b.onclick = () => {
+        setPref('printLayout', b.dataset.pr);
+        printInvoice(sale, b.dataset.pr);
+      });
       el.querySelector('[data-share]').onclick = () => shareInvoice(sale);
+      el.querySelector('#auto-print').onchange = (e) => setPref('autoPrint', !!e.target.checked);
       el.querySelector('[data-new]').onclick = () => { close(); openSale(); go('/sale'); };
     },
   });
-  if (print) setTimeout(() => printInvoice(sale, 'a4'), 350);
+  if (print || auto) setTimeout(() => printInvoice(sale, last), 350);
   return sh;
 }

@@ -1,8 +1,8 @@
 // الشاشة الرئيسية
 import { h, esc, money, toast } from '../util.js';
-import { state, todayStats, monthStats, topProducts, lowStockList, cashInHand, receivables, payables, allSalesSorted, product } from '../store.js';
+import { state, stats, topProducts, lowStockList, cashInHand, receivables, payables, allSalesSorted, product, prefs, setPref } from '../store.js';
 import { go } from '../nav.js';
-import { startOfMonth } from '../util.js';
+import { startOfMonth, startOfDay } from '../util.js';
 import { openSale } from './sale.js';
 
 const ic = {
@@ -16,10 +16,26 @@ const ic = {
   exp: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9.5 10h5"/>',
 };
 
+let period = prefs().dashPeriod || 'today';
+let monthBack = Number(prefs().dashMonthBack || 0);
+
+function periodRange() {
+  if (period === 'today') return [startOfDay(), new Date()];
+  const base = new Date();
+  return [
+    new Date(base.getFullYear(), base.getMonth() - monthBack, 1, 0, 0, 0),
+    new Date(base.getFullYear(), base.getMonth() - monthBack + 1, 0, 23, 59, 59),
+  ];
+}
+function periodLabel() {
+  if (period === 'today') return new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
+  return periodRange()[0].toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' });
+}
+
 export function render(root) {
   const s = state().shop;
-  const t = todayStats();
-  const m = monthStats();
+  const [pf, pt] = periodRange();
+  const p = stats(pf, pt);
   const cash = cashInHand();
   const rec = receivables();
   const pay = payables();
@@ -30,17 +46,27 @@ export function render(root) {
   const preset = s.preset;
 
   root.innerHTML = `
-    <div class="hero">
-      <div class="h-lbl">
-        <svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke-width:2"><path d="M4 16l5-5 3.5 3.5L20 7"/></svg>
-        مبيعات اليوم · ${new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })}
+    <div class="profit-card">
+      <div class="pc-top">
+        <div class="seg seg-dark" id="per">
+          <button data-p="today" class="${period === 'today' ? 'on' : ''}">اليوم</button>
+          <button data-p="month" class="${period === 'month' ? 'on' : ''}">الشهر</button>
+        </div>
+        <div class="pc-nav">
+          ${period === 'month' ? '<button data-mb="1" aria-label="الشهر السابق">‹</button>' : ''}
+          <span>${periodLabel()}</span>
+          ${period === 'month' ? `<button data-mb="-1" aria-label="الشهر التالي" ${monthBack === 0 ? 'disabled' : ''}>›</button>` : ''}
+        </div>
       </div>
-      <div class="h-num">${money(t.total, false)}<small>ج.م</small></div>
-      <div class="h-row">
-        <div class="h-pill"><b>${t.count}</b><span>${preset === 'clothes' ? 'فاتورة' : 'فاتورة'}</span></div>
-        <div class="h-pill"><b>${money(t.cash, false)}</b><span>كاش</span></div>
-        <div class="h-pill"><b>${money(t.credit, false)}</b><span>آجل</span></div>
+      <div class="pc-lbl">صافي الربح</div>
+      <div class="pc-num">${money(p.net, false)}<small>ج.م</small></div>
+      <div class="pc-rows">
+        <div class="pc-row"><span>إجمالي المبيعات</span><b>${money(p.total, false)} <i>· ${p.count} فاتورة</i></b></div>
+        <div class="pc-row"><span>تكلفة البضاعة المباعة</span><b>− ${money(p.cost, false)}</b></div>
+        <div class="pc-row"><span>إجمالي الربح</span><b>${money(p.profit, false)}</b></div>
+        <div class="pc-row"><span>المصاريف</span><b>− ${money(p.expenses, false)}</b></div>
       </div>
+      <div class="pc-note">الفواتير الآجلة بتتحسب مبيعات وقت الفاتورة، والتحصيل بعد كده مش مضاف هنا. سحب صاحب المحل الشخصي مش محسوب مصروف.</div>
     </div>
 
     <div class="qa" style="margin-top:12px">
@@ -51,16 +77,6 @@ export function render(root) {
     </div>
 
     <div class="grid2" style="margin-top:12px">
-      <div class="stat">
-        <div class="s-lbl"><span class="s-ic"><svg viewBox="0 0 24 24">${ic.trend}</svg></span>مبيعات الشهر</div>
-        <div class="s-val">${money(m.total, false)}</div>
-        <div class="s-sub">${m.count} فاتورة · خصم ${money(m.discount, false)}</div>
-      </div>
-      <div class="stat">
-        <div class="s-lbl"><span class="s-ic" style="background:var(--goldsoft);color:#7A5518"><svg viewBox="0 0 24 24">${ic.trend}</svg></span>ربح الشهر</div>
-        <div class="s-val" style="color:var(--ok)">${money(m.profit, false)}</div>
-        <div class="s-sub">بعد مصاريف ${money(m.expenses, false)} = ${money(m.net, false)}</div>
-      </div>
       <div class="stat" data-a="people">
         <div class="s-lbl"><span class="s-ic"><svg viewBox="0 0 24 24">${ic.user}</svg></span>مستحق ليّ</div>
         <div class="s-val">${money(rec, false)}</div>
@@ -119,6 +135,12 @@ export function render(root) {
       </div>`}
   `;
 
+  root.querySelectorAll('#per button').forEach((b) => {
+    b.onclick = () => { period = b.dataset.p; setPref('dashPeriod', period); render(root); };
+  });
+  root.querySelectorAll('[data-mb]').forEach((b) => {
+    b.onclick = () => { monthBack = Math.max(0, monthBack + Number(b.dataset.mb)); setPref('dashMonthBack', monthBack); render(root); };
+  });
   root.querySelectorAll('[data-a]').forEach((b) => {
     b.onclick = () => {
       const a = b.dataset.a;
