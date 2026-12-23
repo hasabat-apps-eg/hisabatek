@@ -13,9 +13,9 @@
 
 /* ---------- A4 ---------- */
 .inv-a4{width:210mm;min-height:296mm;padding:14mm 13mm;font-size:12px;display:flex;flex-direction:column}
-.inv-a4 .head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;border-bottom:2px solid #0F5B4A;padding-bottom:10px}
+.inv-a4 .head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;border-bottom:2px solid #16355F;padding-bottom:10px}
 .inv-a4 .brand{display:flex;align-items:center;gap:10px;min-width:0}
-.inv-a4 .shop-name{font-size:20px;font-weight:700;color:#0F5B4A}
+.inv-a4 .shop-name{font-size:20px;font-weight:700;color:#16355F}
 .inv-a4 .shop-meta{font-size:11px;color:#555;margin-top:3px;line-height:1.6}
 .inv-a4 .doc{text-align:left;flex:0 0 auto}
 .inv-a4 .doc-title{text-align:left;font-size:15px;font-weight:700}
@@ -24,15 +24,15 @@
 .inv-a4 .parties{display:flex;justify-content:space-between;gap:16px;margin:12px 0;font-size:11.5px}
 .inv-a4 .parties .box{background:#F6F5F1;border-radius:6px;padding:8px 10px;min-width:62mm}
 .inv-a4 table.items{margin-top:6px;font-size:11.5px}
-.inv-a4 table.items th{background:#0F5B4A;color:#fff;font-weight:600;padding:7px 8px;text-align:right;font-size:11px}
+.inv-a4 table.items th{background:#16355F;color:#fff;font-weight:600;padding:7px 8px;text-align:right;font-size:11px}
 .inv-a4 table.items td{padding:7px 8px;border-bottom:1px solid #E4E0D6;vertical-align:top}
 .inv-a4 table.items tr:nth-child(even) td{background:#FAF9F5}
 .inv-a4 .totals{display:flex;justify-content:flex-start;margin-top:10px}
 .inv-a4 .totals table{width:78mm;font-size:11.5px}
 .inv-a4 .totals td{padding:4px 8px}
-.inv-a4 .totals tr.grand td{border-top:2px solid #0F5B4A;font-weight:700;font-size:13px;color:#0F5B4A;padding-top:7px}
+.inv-a4 .totals tr.grand td{border-top:2px solid #16355F;font-weight:700;font-size:13px;color:#16355F;padding-top:7px}
 .inv-a4 .foot{margin-top:auto;padding-top:16px;border-top:1px dashed #CCC;padding-top:9px;font-size:11px;color:#555;display:flex;justify-content:space-between;gap:12px}
-.inv-a4 .thanks{font-size:12.5px;font-weight:600;color:#0F5B4A;text-align:center;margin-top:10px}
+.inv-a4 .thanks{font-size:12.5px;font-weight:600;color:#16355F;text-align:center;margin-top:10px}
 .inv-a4 .spacer{flex:1}
 
 /* ---------- 80mm thermal ---------- */
@@ -60,3 +60,9 @@
   #print-root .inv{box-shadow:none!important;border-radius:0!important;margin:0!important}
   .no-print{display:none!important}
 }
+
+/* ---------- شعار «حساباتك» في هيدر الفواتير ---------- */
+.inv-a4 .inv-lockup{display:block;height:19px;width:auto;margin-top:9px;margin-inline-start:auto}
+.inv-80 .inv-lockup-80{display:block;height:7mm;width:auto;margin:2mm auto 0}
+.preview-wrap .inv-a4 .inv-lockup{height:16px}
+.preview-wrap .inv-80 .inv-lockup-80{height:6mm}

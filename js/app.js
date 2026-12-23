@@ -3,6 +3,8 @@ import { $, $$, h, esc, toast } from './util.js';
 import { load, state, onChange, prefs } from './store.js';
 import { ensureLicense, licenseStatus, activate } from './license.js';
 import { current, go } from './nav.js';
+import { payBoxHTML, bindPayBox } from './paybox.js';
+import { checkRevoked } from './revoke.js';
 import { bindRender, refresh } from './bus.js';
 import * as home from './screens/home.js';
 import * as sale from './screens/sale.js';
@@ -83,35 +85,65 @@ export function render() {
 }
 
 /* ---------------- قفل الترخيص ---------------- */
+let revoked = false;
+
 export function maybeLock() {
-  const st = licenseStatus();
   const existing = $('#lock');
-  if (st.mode !== 'expired') { if (existing) existing.remove(); document.body.classList.remove('locked'); return; }
-  if (existing) return;
-  const el = h(`<div class="lock" id="lock">
-    <div class="lock-inner">
-      <div class="lock-mark">ح</div>
-      <h2>انتهت فترة التجربة</h2>
-      <p>التجربة المجانية 7 أيام خلصت. للاستمرار، ابعت كود الجهاز ده للمطوّر وهيوصلك كود التنشيط.</p>
+  if (revoked) { if (!existing) renderLock('revoked'); return; }
+  const st = licenseStatus();
+  if (st.mode !== 'expired') {
+    if (existing) existing.remove();
+    document.body.classList.remove('locked');
+    return;
+  }
+  if (!existing) renderLock('expired');
+}
+
+function renderLock(kind) {
+  const dev = state().license.deviceId;
+  const inner = kind === 'revoked'
+    ? `<img class="lock-mark" src="icons/icon-192.png" alt="" width="74" height="74">
+      <h2>النسخة دي ملغية</h2>
+      <p>كود التنشيط بتاع النسخة دي اتلغى. لو ده حصل بالغلط، ابعت كود الجهاز للمطوّر وهيتم رجوعه.</p>
       <div class="devbox">
         <div class="small muted">كود الجهاز</div>
-        <div class="code" id="lk-dev">${esc(state().license.deviceId)}</div>
+        <div class="code" id="lk-dev">${esc(dev)}</div>
         <button class="btn btn-soft btn-sm" id="lk-copy" style="margin-top:8px">نسخ الكود</button>
       </div>
-      <div class="field" style="text-align:right">
+      <button class="btn btn-primary btn-block" id="lk-retry">إعادة المحاولة</button>
+      <p class="small" style="margin-top:14px">بياناتك محفوظة على جهازك ومش هتتأثر.</p>`
+    : `<img class="lock-mark" src="icons/icon-192.png" alt="" width="74" height="74">
+      <h2>انتهت فترة التجربة</h2>
+      <p>التجربة المجانية 7 أيام خلصت. حوّل قيمة الاشتراك على إنستاباي، وابعت صورة التحويل مع كود الجهاز، وهيوصلك كود التنشيط.</p>
+      <div class="devbox">
+        <div class="small muted">كود الجهاز</div>
+        <div class="code" id="lk-dev">${esc(dev)}</div>
+        <button class="btn btn-soft btn-sm" id="lk-copy" style="margin-top:8px">نسخ الكود</button>
+      </div>
+      ${payBoxHTML()}
+      <div class="field" style="text-align:right;margin-top:16px">
         <label>كود التنشيط</label>
         <input class="input" id="lk-code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" style="text-align:center;letter-spacing:1px;font-weight:700">
       </div>
       <button class="btn btn-primary btn-block" id="lk-go">تنشيط النسخة</button>
-      <p class="small" style="margin-top:14px">بياناتك محفوظة على جهازك ومش هتتأثر.</p>
-    </div>
-  </div>`);
+      <p class="small" style="margin-top:14px">بياناتك محفوظة على جهازك ومش هتتأثر.</p>`;
+
+  const el = h(`<div class="lock" id="lock"><div class="lock-inner">${inner}</div></div>`);
   document.body.appendChild(el);
   document.body.classList.add('locked');
   el.querySelector('#lk-copy').onclick = async () => {
     try { await navigator.clipboard.writeText(state().license.deviceId); toast('تم نسخ كود الجهاز', 'ok'); }
     catch { toast('كود الجهاز: ' + state().license.deviceId); }
   };
+  if (kind === 'revoked') {
+    el.querySelector('#lk-retry').onclick = async () => {
+      const r = await checkRevoked({ force: true });
+      if (!r.revoked) { revoked = false; el.remove(); document.body.classList.remove('locked'); renderHeader(); render(); toast('النسخة شغالة', 'ok'); }
+      else toast('النسخة لسه ملغية', 'err');
+    };
+    return;
+  }
+  bindPayBox(el);
   el.querySelector('#lk-go').onclick = async () => {
     const res = await activate(el.querySelector('#lk-code').value);
     if (!res.ok) { toast(res.error || 'كود غير صحيح', 'err'); return; }
@@ -151,6 +183,7 @@ function boot() {
   if (!state().shop.name && !prefs().onboarded) go('/setup');
   else render();
   maybeLock();
+  checkRevoked().then((r) => { if (r.revoked) { revoked = true; maybeLock(); } });
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

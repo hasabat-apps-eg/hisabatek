@@ -70,3 +70,21 @@ tools/README.md         شرح نظام الترخيص وصيغة الكود
 ## الترقية لبوابة دفع أونلاين
 
 الترخيص معزول في `js/license.js` (`licenseStatus`, `activate`, `verifyCode`). أي بوابة دفع مستقبلاً تكتب نفس `activatedUntil` في `state().license` بعد تأكيد الدفع، والباقي من التطبيق ميفرقش. مفيش أي كود دفع في النسخة دي.
+
+## إعدادات المالك (config)
+
+كل حاجة بتتغيّر من غير كود في ملف واحد: `js/config.js`
+
+```js
+export const OWNER_INSTAPAY = 'esqhl201110618993@instapay';   // عنوان إنستاباي للتحويل
+export const OWNER_INSTAPAY_LINK = 'https://ipn.eg/S/...';    // لينك التحويل المباشر
+export const OWNER_CONTACT = '';                              // واتساب استلام صورة التحويل (فاضي = مخفي)
+export const OWNER_PRICE = '';                                // سطر السعر في صندوق الدفع
+export const LICENSE_ENDPOINT = '';                           // اختياري: فحص أونلاين برد
+export const LICENSE_LIST_URL = 'license/revoked.json';       // قائمة الأكواد الملغية
+```
+
+## إلغاء كود (revocation)
+
+اقرا `license/README.md`. باختصار: `node tools/revoke.mjs --device XHZQ-8A54` ثم `git push`.
+الفحص بيحصل مرة كل 24 ساعة، وفشل الشبكة ما بيقفلش التطبيق أبداً.

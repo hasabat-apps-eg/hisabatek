@@ -5,6 +5,7 @@ import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { licenseStatus, activate, prettyCode, TRIAL_DAYS, ensureLicense } from '../license.js';
 import { isStandalone, installApp } from '../app.js';
+import { payBoxHTML, bindPayBox } from '../paybox.js';
 
 export function render(root, route) {
   if (route.name === 'settings') return settings(root);
@@ -44,7 +45,7 @@ function hub(root) {
     <div class="page-head"><div><h1>المزيد</h1><div class="sub">${s.preset === 'clothes' ? 'محل ملابس' : 'مطعم / كافيه'}</div></div></div>
 
     <div class="card pad row" style="gap:12px">
-      <div class="avatar" style="width:48px;height:48px;border-radius:15px;background:linear-gradient(160deg,#137058,#0B4A3C);color:#fff">
+      <div class="avatar" style="width:48px;height:48px;border-radius:15px;background:linear-gradient(160deg,#1E4373,#0F2544);color:#fff">
         ${s.logo ? `<img src="${s.logo}" style="width:100%;height:100%;object-fit:cover;border-radius:15px">` : esc((s.name || 'ح').slice(0, 1))}
       </div>
       <div class="grow"><div class="li-title" style="font-size:16px">${esc(s.name || 'محلي')}</div>
@@ -236,7 +237,7 @@ function license(root) {
   root.innerHTML = `
     <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>الترخيص</h1><div class="sub">التنشيط بيتم بكود بيتحط مرة واحدة</div></div></div>
 
-    <div class="card pad" style="background:linear-gradient(150deg,#116450,#0A4237);color:#fff;border:0">
+    <div class="card pad" style="background:linear-gradient(150deg,#1E4373,#0F2544);color:#fff;border:0">
       <div class="small" style="opacity:.82">${st.mode === 'active' ? 'النسخة مفعّلة' : st.mode === 'trial' ? 'تجربة مجانية' : 'التجربة انتهت'}</div>
       <div style="font-size:24px;font-weight:700;margin-top:2px">${st.mode === 'active' ? 'مفعّل حتى ' + until : st.mode === 'trial' ? 'باقي ' + st.daysLeft + ' يوم' : 'محتاج تنشيط'}</div>
       <div class="small" style="opacity:.82;margin-top:4px">${st.mode === 'active' ? 'شكراً لثقتك' : `التجربة ${TRIAL_DAYS} أيام من أول تشغيل`}</div>
@@ -249,6 +250,8 @@ function license(root) {
       <button class="btn btn-soft btn-sm" id="cp" style="margin-top:10px">نسخ كود الجهاز</button>
     </div>
 
+    ${st.mode === 'active' ? '' : payBoxHTML()}
+
     <div class="section-title"><span>كود التنشيط</span></div>
     <div class="card pad">
       <div class="field" style="margin:0">
@@ -260,6 +263,7 @@ function license(root) {
     <div style="height:20px"></div>
   `;
   root.querySelector('#bk').onclick = () => go('/more');
+  bindPayBox(root);
   root.querySelector('#cp').onclick = () => copyText(L.deviceId);
   root.querySelector('#lc-go').onclick = async () => {
     const res = await activate(root.querySelector('#lc').value);

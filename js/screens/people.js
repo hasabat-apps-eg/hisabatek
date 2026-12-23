@@ -98,7 +98,7 @@ function partyPage(root, kind, id) {
       <button class="iconbtn brand" id="edit" aria-label="تعديل"><svg viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16v4Z"/></svg></button>
     </div>
 
-    <div class="card pad" style="background:linear-gradient(150deg,#116450,#0A4237);color:#fff;border:0">
+    <div class="card pad" style="background:linear-gradient(150deg,#1E4373,#0F2544);color:#fff;border:0">
       <div class="small" style="opacity:.8">${bal > 0 ? (isC ? 'مستحق ليّ من العميل' : 'مستحق للمورد') : bal < 0 ? 'دفعة زيادة' : 'الحساب مظبوط'}</div>
       <div class="amount" style="font-size:27px;margin-top:2px">${money(Math.abs(bal))}</div>
       <div class="row" style="gap:8px;margin-top:12px">

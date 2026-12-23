@@ -35,6 +35,7 @@ export function invoiceHTML(sale, layout = 'a4') {
         ${sh.logo ? `<img class="inv-logo" src="${sh.logo}" alt="" style="max-height:38px;margin:0 auto 3px">` : ''}
         <div class="shop-name">${esc(sh.name)}</div>
         ${metaBits.length ? `<div class="shop-meta">${metaBits.join(' · ')}</div>` : ''}
+        <img class="inv-lockup-80" src="icons/logo-lockup.png" alt="حساباتك">
       </div>
       <div class="meta"><span>فاتورة #${sale.no}</span><span>${fmtDate(sale.at)} ${fmtTime(sale.at)}</span></div>
       <div class="meta"><span>${esc(cust)}</span><span>${payLbl}${sale.table ? ' · طاولة ' + esc(sale.table) : ''}</span></div>
@@ -72,6 +73,7 @@ export function invoiceHTML(sale, layout = 'a4') {
       <div class="doc">
         <div class="doc-title">فاتورة بيع</div>
         <div class="doc-meta">رقم: ${sale.no}<br>${fmtDate(sale.at)} — ${fmtTime(sale.at)}<br>الدفع: ${payLbl}</div>
+        <img class="inv-lockup" src="icons/logo-lockup.png" alt="حساباتك">
       </div>
     </div>
     <div class="parties">
