@@ -40,6 +40,12 @@ export function invoiceHTML(sale, layout = 'a4') {
       <div class="meta"><span>فاتورة #${sale.no}</span><span>${fmtDate(sale.at)} ${fmtTime(sale.at)}</span></div>
       <div class="meta"><span>${esc(cust)}</span><span>${payLbl}${sale.table ? ' · طاولة ' + esc(sale.table) : ''}</span></div>
       ${sale.empName ? `<div class="meta"><span>الموظف: ${esc(sale.empName)}</span></div>` : ''}
+      ${sale.otype === 'delivery' ? `<div class="dbox">
+        <div class="dbox-t">توصيل</div>
+        ${sale.dName ? `<div>${esc(sale.dName)}</div>` : ''}
+        ${sale.dPhone ? `<div dir="ltr">${esc(sale.dPhone)}</div>` : ''}
+        ${sale.dAddress ? `<div>${esc(sale.dAddress)}</div>` : ''}
+      </div>` : ''}
       <table class="items">
         <thead><tr><th>الصنف</th><th style="width:16mm;text-align:center">كمية</th><th style="width:18mm;text-align:left">إجمالي</th></tr></thead>
         <tbody>
@@ -83,7 +89,14 @@ export function invoiceHTML(sale, layout = 'a4') {
         <div>${esc(cust)}</div>
         ${sale.customerPhone ? `<div class="muted2">${esc(sale.customerPhone)}</div>` : ''}
         ${sale.table ? `<div class="muted2">طاولة: ${esc(sale.table)}</div>` : ''}
+        ${sale.otype === 'delivery' ? '<div class="muted2">نوع الطلب: دليفري</div>' : (sale.otype === 'dine' ? '<div class="muted2">نوع الطلب: صالة</div>' : '')}
       </div>
+      ${sale.otype === 'delivery' ? `<div class="box">
+        <div style="font-weight:700;margin-bottom:2px">التوصيل</div>
+        <div>${esc(sale.dName || cust)}</div>
+        ${sale.dPhone ? `<div class="muted2" dir="ltr">${esc(sale.dPhone)}</div>` : ''}
+        ${sale.dAddress ? `<div class="muted2">${esc(sale.dAddress)}</div>` : ''}
+      </div>` : ''}
       <div class="box">
         <div style="font-weight:700;margin-bottom:2px">بيانات الفاتورة</div>
         <div>عدد الأصناف: ${rows.length}</div>

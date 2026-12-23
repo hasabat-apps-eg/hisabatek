@@ -5,13 +5,13 @@ import { go } from '../nav.js';
 import { printInvoice, shareInvoice } from '../print.js';
 
 let cart = [];
-let opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '', emp: '' };
+let opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '', emp: '', otype: 'dine', dName: '', dPhone: '', dAddress: '' };
 let filter = '';
 let cat = '';
 
 export function openSale() {
   cart = [];
-  opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '', emp: prefs().lastEmp || '' };
+  opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '', emp: prefs().lastEmp || '', otype: 'dine', dName: '', dPhone: '', dAddress: '' };
   filter = ''; cat = '';
 }
 
@@ -62,8 +62,29 @@ export function render(root) {
   root.innerHTML = `
     <div class="page-head">
       <div><h1>بيع سريع</h1><div class="sub">${wh ? 'أسعار الجملة مفعّلة للعميل ' + esc(cust().name) : 'اضغط على الصنف لإضافته للسلة'}</div></div>
-      <button class="iconbtn brand" id="pick-cust" aria-label="عميل"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M4.5 20c0-3.4 3-5.6 7.5-5.6s7.5 2.2 7.5 5.6"/></svg></button>
     </div>
+
+    <button class="custbar" id="pick-cust">
+      <span class="avatar ${cust() ? 'gold' : 'gray'}" style="width:34px;height:34px;font-size:13px">${cust() ? esc((cust().name || '?').slice(0, 1)) : '<svg viewBox="0 0 24 24" style="width:18px;height:18px"><circle cx="12" cy="8" r="3.4"/><path d="M4.5 20c0-3.4 3-5.6 7.5-5.6s7.5 2.2 7.5 5.6"/></svg>'}</span>
+      <span class="grow" style="text-align:right;min-width:0">
+        <span class="cb-l1">${cust() ? esc(cust().name) : 'عميل نقدي'}</span>
+        <span class="cb-l2">${cust() ? (cust().wholesale ? 'جملة · ' : '') + (cust().phone ? esc(cust().phone) : 'بدون رقم') : 'اضغط لاختيار عميل'}</span>
+      </span>
+      <span class="muted small">تغيير ›</span>
+    </button>
+
+    ${s.preset === 'restaurant' ? `<div class="seg" id="otype" style="margin-bottom:10px">
+      <button data-o="dine" class="${opts.otype !== 'delivery' ? 'on' : ''}">صالة</button>
+      <button data-o="delivery" class="${opts.otype === 'delivery' ? 'on' : ''}">دليفري</button>
+    </div>` : ''}
+
+    ${s.preset === 'restaurant' && opts.otype === 'delivery' ? `<div class="card pad" style="margin-bottom:10px">
+      <div class="field" style="margin:0 0 8px"><label>اسم العميل للتوصيل</label><input class="input" id="d-name" value="${esc(opts.dName || (cust() ? cust().name : ''))}" placeholder="اسم اللي هيستلم"></div>
+      <div class="inline2" style="margin:0">
+        <div class="field" style="margin:0"><label>التليفون</label><input class="input" id="d-phone" inputmode="tel" value="${esc(opts.dPhone || (cust() ? cust().phone : ''))}" placeholder="01xxxxxxxxx"></div>
+        <div class="field" style="margin:0"><label>العنوان</label><input class="input" id="d-addr" value="${esc(opts.dAddress)}" placeholder="الشارع، الدور، علامة"></div>
+      </div>
+    </div>` : ''}
 
     <div class="searchwrap">
       <div class="search">
@@ -129,6 +150,15 @@ export function render(root) {
   const nb = root.querySelector('[data-new]'); if (nb) nb.onclick = () => go('/product/new');
   const oc = root.querySelector('#open-cart'); if (oc) oc.onclick = () => openCart(root);
   root.querySelector('#pick-cust').onclick = () => pickCustomer(root);
+  root.querySelectorAll('#otype button').forEach((b) => {
+    b.onclick = () => { opts.otype = b.dataset.o; render(root); };
+  });
+  const dn = root.querySelector('#d-name');
+  if (dn) {
+    dn.oninput = () => { opts.dName = dn.value; };
+    root.querySelector('#d-phone').oninput = (e) => { opts.dPhone = e.target.value; };
+    root.querySelector('#d-addr').oninput = (e) => { opts.dAddress = e.target.value; };
+  }
 }
 
 function pickVariant(p, root) {
@@ -151,23 +181,57 @@ function pickVariant(p, root) {
 }
 
 /* ---------------- اختيار العميل ---------------- */
+function recentCustomers(limit = 5) {
+  const seen = [];
+  for (const sale of [...state().sales].sort((a, b) => new Date(b.at) - new Date(a.at))) {
+    if (sale.cid && !seen.includes(sale.cid)) seen.push(sale.cid);
+    if (seen.length >= limit) break;
+  }
+  return seen.map((id) => state().customers.find((c) => c.id === id)).filter(Boolean);
+}
+
 function pickCustomer(root) {
-  const list = state().customers;
+  const all = state().customers;
+  const recents = recentCustomers(5);
+  const rowHTML = (c) => `<div class="list-item" data-c="${c.id}">
+      <div class="avatar ${c.wholesale ? 'gold' : ''}">${esc((c.name || '?').slice(0, 1))}</div>
+      <div class="grow"><div class="li-title">${esc(c.name)}</div><div class="li-sub">${c.wholesale ? 'جملة · ' : ''}${c.phone ? esc(c.phone) : 'بدون رقم'}</div></div>
+      <div class="li-end"><div class="amount ${customerBalance(c.id) > 0 ? 'neg' : ''}">${money(customerBalance(c.id), false)}</div></div>
+    </div>`;
   const sh = sheet({
     title: 'العميل',
-    body: `<button class="btn btn-ghost btn-block" data-none style="margin-bottom:10px">عميل نقدي (بدون اسم)</button>
-      <div class="list card">${list.length ? list.map((c) => `<div class="list-item" data-c="${c.id}">
-        <div class="avatar ${c.wholesale ? 'gold' : ''}">${esc((c.name || '?').slice(0, 1))}</div>
-        <div class="grow"><div class="li-title">${esc(c.name)}</div><div class="li-sub">${c.wholesale ? 'جملة · ' : ''}${c.phone ? esc(c.phone) : 'بدون رقم'}</div></div>
-        <div class="li-end"><div class="amount ${customerBalance(c.id) > 0 ? 'neg' : ''}">${money(customerBalance(c.id), false)}</div></div>
-      </div>`).join('') : '<div class="empty small">مفيش عملاء مسجلين</div>'}</div>`,
+    body: `<div class="search" style="margin-bottom:10px">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="cq" placeholder="اكتب اسم أو رقم تليفون" autocomplete="off">
+      </div>
+      <button class="btn btn-ghost btn-block" data-none style="margin-bottom:10px">عميل نقدي (بدون اسم)</button>
+      <div id="clist">
+        ${recents.length ? `<div class="small muted" style="margin:6px 0 4px">آخر العملاء</div>${recents.map(rowHTML).join('')}` : ''}
+        <div class="small muted" style="margin:10px 0 4px">كل العملاء</div>
+        ${all.length ? all.map(rowHTML).join('') : '<div class="empty small">مفيش عملاء مسجلين</div>'}
+      </div>`,
     foot: `<button class="btn btn-soft btn-block" id="newc">+ عميل جديد</button>`,
     onMount(el, close) {
+      const listEl = el.querySelector('#clist');
+      const bind = () => {
+        el.querySelectorAll('[data-c]').forEach((x) => {
+          x.onclick = () => { opts.cid = x.dataset.c; reprice(); close(); render(root); toast('العميل: ' + customer(opts.cid).name); };
+        });
+      };
+      bind();
       el.querySelector('[data-none]').onclick = () => { opts.cid = ''; reprice(); close(); render(root); };
-      el.querySelectorAll('[data-c]').forEach((x) => {
-        x.onclick = () => { opts.cid = x.dataset.c; reprice(); close(); render(root); toast('العميل: ' + customer(opts.cid).name); };
-      });
       el.querySelector('#newc').onclick = () => { close(); quickCustomer((c) => { opts.cid = c.id; reprice(); render(root); }); };
+      const q = el.querySelector('#cq');
+      q.focus();
+      q.oninput = () => {
+        const v = q.value.trim().toLowerCase();
+        const hits = v ? all.filter((c) => (c.name || '').toLowerCase().includes(v) || (c.phone || '').includes(v)) : all;
+        listEl.innerHTML = hits.length
+          ? (v ? '' : (recents.length ? `<div class="small muted" style="margin:6px 0 4px">آخر العملاء</div>${recents.map(rowHTML).join('')}<div class="small muted" style="margin:10px 0 4px">كل العملاء</div>` : ''))
+            + hits.map(rowHTML).join('')
+          : '<div class="empty small">مفيش نتائج</div>';
+        bind();
+      };
     },
   });
   return sh;
@@ -309,6 +373,7 @@ function openCheckout(root) {
         const paidEl = el.querySelector('#paid');
         let paid = opts.method === 'cash' ? t.total : num(paidEl ? paidEl.value : 0);
         if (opts.method === 'credit' && !opts.cid) { toast('اختر العميل للفاتورة الآجلة', 'err'); return; }
+        if (opts.otype === 'delivery' && !opts.dName && !(opts.cid && customer(opts.cid))) { toast('اكتب اسم عميل التوصيل', 'err'); return; }
         if (opts.method === 'credit' && paid > t.total) { toast('المدفوع أكبر من الإجمالي', 'err'); return; }
         const c = opts.cid ? customer(opts.cid) : null;
         const emp = opts.emp ? employee(opts.emp) : null;
@@ -319,6 +384,10 @@ function openCheckout(root) {
           paid: r2(paid), method: opts.method, cid: opts.cid || '', customerName: c ? c.name : '', customerPhone: c ? c.phone : '',
           table: tableEl ? tableEl.value.trim() : '', note: noteEl.value.trim(),
           empId: emp ? emp.id : '', empName: emp ? emp.name : '',
+          otype: state().shop.preset === 'restaurant' ? opts.otype : 'dine',
+          dName: opts.otype === 'delivery' ? (opts.dName || (c ? c.name : '')).trim() : '',
+          dPhone: opts.otype === 'delivery' ? (opts.dPhone || (c ? c.phone : '')).trim() : '',
+          dAddress: opts.otype === 'delivery' ? (opts.dAddress || '').trim() : '',
         });
         close();
         openSale();

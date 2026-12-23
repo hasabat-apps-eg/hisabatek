@@ -1,6 +1,6 @@
 // الشاشة الرئيسية
 import { h, esc, money, toast } from '../util.js';
-import { state, stats, topProducts, lowStockList, cashInHand, receivables, payables, allSalesSorted, product, prefs, setPref } from '../store.js';
+import { state, stats, salesIn, topProducts, lowStockList, cashInHand, receivables, payables, allSalesSorted, product, prefs, setPref } from '../store.js';
 import { go } from '../nav.js';
 import { startOfMonth, startOfDay } from '../util.js';
 import { openSale } from './sale.js';
@@ -66,6 +66,12 @@ export function render(root) {
         <div class="pc-row"><span>إجمالي الربح</span><b>${money(p.profit, false)}</b></div>
         <div class="pc-row"><span>المصاريف</span><b>− ${money(p.expenses, false)}</b></div>
       </div>
+      ${s.preset === 'restaurant' ? (() => {
+        const rows = salesIn(pf, pt);
+        const dine = rows.filter((x) => x.otype !== 'delivery').reduce((a, x) => a + Number(x.total || 0), 0);
+        const del = rows.filter((x) => x.otype === 'delivery').reduce((a, x) => a + Number(x.total || 0), 0);
+        return rows.length ? `<div class="pc-row" style="margin-top:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px"><span>مبيعات صالة / دليفري</span><b>صالة ${money(dine, false)} <i>·</i> دليفري ${money(del, false)}</b></div>` : '';
+      })() : ''}
       <div class="pc-note">الفواتير الآجلة بتتحسب مبيعات وقت الفاتورة، والتحصيل بعد كده مش مضاف هنا. سحب صاحب المحل الشخصي مش محسوب مصروف.</div>
     </div>
 
