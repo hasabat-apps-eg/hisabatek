@@ -11,6 +11,7 @@ import { diagRows, bugReportLink, platform } from '../diag.js';
 import { APP_VERSION } from '../config.js';
 import { checkUpdate } from '../update.js';
 import { L } from '../labels.js';
+import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
 
 export function render(root, route) {
   if (route.name === 'settings') return settings(root);
@@ -187,6 +188,33 @@ function settings(root) {
         </div>
       </div>
     </div>
+    ${(() => {
+      const last = prefs().lastBackup ? new Date(prefs().lastBackup) : null;
+      const days = last ? Math.floor((Date.now() - last.getTime()) / 86400000) : null;
+      const late = !last || days >= 7;
+      return `<button class="card pad row" id="bk-nudge" style="width:100%;text-align:right;gap:12px;border:1px solid ${late ? '#F0D3CE' : 'var(--line)'};background:${late ? 'var(--dangersoft)' : 'var(--card)'}">
+        <div class="avatar" style="background:${late ? '#F7DCD8' : 'var(--oksoft)'};color:${late ? '#8A2A20' : '#15613C'}">
+          <svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></div>
+        <div class="grow"><div class="li-title">${last ? 'آخر نسخة احتياطية: ' + fmtDate(prefs().lastBackup) : 'لسه ماعملتش نسخة احتياطية'}</div>
+          <div class="li-sub">${late ? 'خد نسخة النهاردة — دقيقة واحدة' : 'تمام، خليها كل أسبوع'}</div></div>
+        <div class="li-end muted">›</div>
+      </button>`;
+    })()}
+
+    <div class="section-title"><span>قفل التطبيق</span></div>
+    <div class="card pad">
+      <div class="row" style="gap:12px">
+        <div class="avatar" style="background:var(--brandsoft);color:var(--brandink)"><svg viewBox="0 0 24 24" style="width:20px;height:20px"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></div>
+        <div class="grow"><div class="li-title">${hasPin() ? 'القفل مفعّل' : 'قفل بكلمة سر'}</div>
+          <div class="li-sub">${hasPin() ? 'بيتطلب الكلمة عند الفتح وبعد ٥ دقايق في الخلفية' : 'حد يفتح التطبيق لازم يعرف الكلمة'}</div></div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:12px">
+        <button class="btn btn-sm ${hasPin() ? 'btn-soft' : 'btn-primary'} grow" id="lk-set">${hasPin() ? 'تغيير الكلمة' : 'تفعيل القفل'}</button>
+        ${hasPin() ? '<button class="btn btn-sm btn-ghost" id="lk-off">إلغاء القفل</button>' : ''}
+      </div>
+      <div class="hint" style="margin-top:10px">لو نسيت الكلمة، الحل الوحيد هو استعادة نسخة احتياطية من ملف. الكلمة نفسها مش محفوظة عندنا، الهاش بس.</div>
+    </div>
+
     <div class="section-title"><span>الموظفين</span></div>
     <div class="card pad">
       <div class="hint" style="margin-bottom:10px">اختار الموظف في شاشة البيع واسمه يطبع على الفاتورة. اختياري تماماً — محل بيشتغل لوحده مش محتاج يضيف حد.</div>
@@ -244,6 +272,15 @@ function settings(root) {
   };
   const ld = root.querySelector('#logo-del');
   if (ld) ld.onclick = () => { s.logo = ''; save(); settings(root); };
+  const nudge = root.querySelector('#bk-nudge');
+  if (nudge) nudge.onclick = () => go('/backup');
+  const lkSet = root.querySelector('#lk-set');
+  if (lkSet) lkSet.onclick = () => pinSheet(root);
+  const lkOff = root.querySelector('#lk-off');
+  if (lkOff) lkOff.onclick = async () => {
+    if (!await confirmBox({ title: 'إلغاء قفل التطبيق؟', text: 'التطبيق هيتفتح من غير كلمة سر.', ok: 'إلغاء القفل', danger: true })) return;
+    clearPin(); settings(root); toast('تم إلغاء القفل', 'ok');
+  };
   const ea = root.querySelector('#emp-add');
   if (ea) ea.onclick = () => {
     const name = (prompt('اسم الموظف') || '').trim();
@@ -336,6 +373,10 @@ function backup(root) {
   const counts = `${s.products.length} صنف · ${s.sales.length} فاتورة · ${s.customers.length} عميل`;
   root.innerHTML = `
     <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>النسخ الاحتياطي</h1><div class="sub">${counts}</div></div></div>
+    <button class="btn btn-primary btn-block btn-lg" id="exp-now" style="margin-bottom:12px">
+      <svg viewBox="0 0 24 24" style="width:19px;height:19px"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>
+      نسخة احتياطية دلوقتي
+    </button>
     <div class="card pad">
       <div class="row" style="gap:12px">
         <div class="avatar" style="background:var(--brandsoft);color:var(--brandink)"><svg viewBox="0 0 24 24" style="width:20px;height:20px">${I.cloud}</svg></div>
@@ -356,13 +397,29 @@ function backup(root) {
     </div>
   `;
   root.querySelector('#bk').onclick = () => go('/more');
-  root.querySelector('#exp').onclick = () => {
+  const doExport = async (share) => {
     const data = JSON.stringify({ app: 'hisabatek', version: 1, exportedAt: new Date().toISOString(), data: state() }, null, 1);
-    const name = `hisabatek-${new Date().toISOString().slice(0, 10)}.json`;
+    const shop = String(state().shop.name || 'hisabatek').replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 30);
+    const name = `hisabatek-${shop}-${new Date().toISOString().slice(0, 10)}.json`;
+    if (share && navigator.canShare && window.File) {
+      try {
+        const file = new File([data], name, { type: 'application/json' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'نسخة احتياطية — حساباتك' });
+          setPref('lastBackup', new Date().toISOString());
+          toast('تم مشاركة النسخة', 'ok');
+          refresh();
+          return;
+        }
+      } catch (e) { /* المستخدم قفل المشاركة */ }
+    }
     download(name, data);
     setPref('lastBackup', new Date().toISOString());
     toast('تم تصدير النسخة', 'ok');
+    refresh();
   };
+  root.querySelector('#exp-now').onclick = () => doExport(true);
+  root.querySelector('#exp').onclick = () => doExport(false);
   const fi = root.querySelector('#imp-file');
   root.querySelector('#imp').onclick = () => fi.click();
   fi.onchange = () => {
@@ -459,4 +516,27 @@ function installScreen(root) {
     if (isStandalone()) { toast('التطبيق متثبت بالفعل', 'ok'); return; }
     if (!installApp()) toast(ios ? 'من زر المشاركة اختار «إضافة إلى الشاشة الرئيسية»' : 'من قائمة المتصفح اختار «تثبيت التطبيق»');
   };
+}
+
+function pinSheet(root) {
+  sheet({
+    title: hasPin() ? 'تغيير كلمة السر' : 'تفعيل القفل',
+    body: `<div class="field"><label>كلمة السر (٤ حروف أو أرقام على الأقل)</label>
+        <input class="input" id="pin1" type="password" autocomplete="off" inputmode="text"></div>
+      <div class="field"><label>تأكيد الكلمة</label>
+        <input class="input" id="pin2" type="password" autocomplete="off" inputmode="text"></div>
+      <div class="hint">مهم: لو نسيت الكلمة مش هنقدر نرجّعها. الحل الوحيد استعادة نسخة احتياطية من ملف، فخلي عندك نسخة حديثة.</div>`,
+    foot: `<button class="btn btn-primary btn-block" id="pin-save">حفظ</button>`,
+    onMount(el, close) {
+      el.querySelector('#pin1').focus();
+      el.querySelector('#pin-save').onclick = async () => {
+        const a = el.querySelector('#pin1').value.trim();
+        const b = el.querySelector('#pin2').value.trim();
+        if (a.length < 4) { toast('الكلمة قصيرة', 'err'); return; }
+        if (a !== b) { toast('الكلمتين مش زي بعض', 'err'); return; }
+        await setPin(a);
+        close(); settings(root); toast('تم تفعيل القفل', 'ok');
+      };
+    },
+  });
 }
