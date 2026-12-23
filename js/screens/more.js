@@ -10,6 +10,7 @@ import { contactHTML } from '../contact.js';
 import { diagRows, bugReportLink, platform } from '../diag.js';
 import { APP_VERSION } from '../config.js';
 import { checkUpdate } from '../update.js';
+import { L } from '../labels.js';
 
 export function render(root, route) {
   if (route.name === 'settings') return settings(root);
@@ -47,7 +48,7 @@ function hub(root) {
   const st = licenseStatus();
   const lic = st.mode === 'active' ? `مفعّل حتى ${fmtDate(st.until)}` : st.mode === 'trial' ? `تجربة مجانية · باقي ${st.daysLeft} يوم` : 'التجربة انتهت';
   root.innerHTML = `
-    <div class="page-head"><div><h1>المزيد</h1><div class="sub">${s.preset === 'clothes' ? 'محل ملابس' : 'مطعم / كافيه'}</div></div></div>
+    <div class="page-head"><div><h1>المزيد</h1><div class="sub">${L().business}</div></div></div>
 
     <div class="card pad row" style="gap:12px">
       <div class="avatar" style="width:48px;height:48px;border-radius:15px;background:linear-gradient(160deg,#1E4373,#0F2544);color:#fff">
@@ -120,7 +121,7 @@ function setup(root) {
           <button data-p="restaurant" class="${s.preset === 'clothes' ? '' : 'on'}">مطعم / كافيه</button>
           <button data-p="clothes" class="${s.preset === 'clothes' ? 'on' : ''}">محل ملابس</button>
         </div>
-        <div class="hint">بيغيّر المسميات والحقول: منيو وطاولة للمطعم، مقاسات وألوان وباركود للملابس.</div>
+        <div class="hint">${L().typeNote} كل بياناتك بتفضل زي ما هي لو غيّرت النوع بعدين.</div>
       </div>
       <div class="inline2">
         <div class="field"><label>التليفون</label><input class="input" id="su-phone" inputmode="tel" value="${esc(s.phone)}" placeholder="01xxxxxxxxx"></div>

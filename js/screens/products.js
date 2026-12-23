@@ -1,4 +1,5 @@
 // الأصناف: القائمة والمحرر
+import { L } from '../labels.js';
 import { esc, money, n, num, r2, toast, sheet, confirmBox, uid } from '../util.js';
 import { state, addProduct, updateProduct, deleteProduct, product, save } from '../store.js';
 import { go } from '../nav.js';
@@ -20,13 +21,13 @@ function list(root) {
   const low = prods.filter((p) => n(p.stock) <= n(p.lowStock));
   root.innerHTML = `
     <div class="page-head">
-      <div><h1>${s.preset === 'clothes' ? 'الأصناف' : 'المنيو والأصناف'}</h1>
+      <div><h1>${L().menu}</h1>
         <div class="sub">${prods.length} صنف · ${low.length} قرب يخلص</div></div>
       <button class="btn btn-primary btn-sm" id="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>جديد</button>
     </div>
     <div class="search" style="margin-bottom:12px">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="pq" placeholder="ابحث في الأصناف" autocomplete="off">
+      <input id="pq" placeholder="${L().searchProducts}" autocomplete="off">
     </div>
     <div id="plist"></div>
   `;
@@ -50,7 +51,7 @@ function list(root) {
       }).join('')}</div>`
       : `<div class="card empty"><svg viewBox="0 0 24 24"><path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2V8.2Z"/></svg>
         <div style="font-weight:600;color:var(--ink2)">${q ? 'مفيش نتائج' : 'ابدأ بإضافة أول صنف'}</div>
-        <button class="btn btn-primary" style="margin-top:14px" id="add2">إضافة صنف</button></div>`;
+        <button class="btn btn-primary" style="margin-top:14px" id="add2">${L().addItem}</button></div>`;
     const a2 = root.querySelector('#add2'); if (a2) a2.onclick = () => go('/product/new');
     root.querySelectorAll('[data-p]').forEach((el) => { el.onclick = () => go('/product/' + el.dataset.p); });
   };
@@ -66,16 +67,16 @@ function editor(root, id) {
   if (!isNew && !p) { go('/products'); return; }
   const preset = s.preset;
   const cats = [...new Set(state().products.map((x) => x.cat).filter(Boolean))];
-  const v = p ? { name: p.name, cat: p.cat, unit: p.unit, cost: p.cost, wholesale: p.wholesale, price: p.price, barcode: p.barcode, stock: p.stock, lowStock: p.lowStock } : { name: '', cat: '', unit: preset === 'clothes' ? 'قطعة' : 'طبق', cost: '', wholesale: '', price: '', barcode: '', stock: 0, lowStock: s.lowStock || 5 };
+  const v = p ? { name: p.name, cat: p.cat, unit: p.unit, cost: p.cost, wholesale: p.wholesale, price: p.price, barcode: p.barcode, stock: p.stock, lowStock: p.lowStock } : { name: '', cat: '', unit: L().unitDefault, cost: '', wholesale: '', price: '', barcode: '', stock: 0, lowStock: s.lowStock || 5 };
   let variants = p && p.variants ? p.variants.map((x) => ({ ...x })) : [];
 
   root.innerHTML = `
     <div class="page-head">
-      <div><h1>${isNew ? 'صنف جديد' : 'تعديل صنف'}</h1><div class="sub">${preset === 'clothes' ? 'الملابس: مقاسات وألوان وباركود' : 'المطعم: سعر الطبق والتكلفة'}</div></div>
+      <div><h1>${isNew ? L().newItem : L().editItem}</h1><div class="sub">${L().editorSub}</div></div>
       ${isNew ? '' : '<button class="iconbtn danger" id="del" aria-label="حذف"><svg viewBox="0 0 24 24"><path d="M6 7h12M9 7V5h6v2M8 7l1 13h6l1-13"/></svg></button>'}
     </div>
     <div class="card pad">
-      <div class="field"><label>اسم الصنف</label><input class="input" id="f-name" value="${esc(v.name)}" placeholder="${preset === 'clothes' ? 'مثال: تيشيرت قطن' : 'مثال: كشري وسط'}"></div>
+      <div class="field"><label>اسم الصنف</label><input class="input" id="f-name" value="${esc(v.name)}" placeholder="${L().namePlaceholder}"></div>
       <div class="inline2">
         <div class="field"><label>التصنيف</label><input class="input" id="f-cat" list="cats" value="${esc(v.cat)}" placeholder="مثال: مشروبات">
           <datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div>

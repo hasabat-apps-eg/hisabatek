@@ -3,6 +3,7 @@ import { h, esc, money, n, r2, toast, sheet, num, confirmBox } from '../util.js'
 import { state, priceFor, product, customer, addCustomer, createSale, save, customerBalance, employee, prefs, setPref } from '../store.js';
 import { go } from '../nav.js';
 import { printInvoice, shareInvoice } from '../print.js';
+import { L } from '../labels.js';
 
 let cart = [];
 let opts = { cid: '', method: 'cash', disc: 0, paid: null, table: '', note: '', emp: '', otype: 'dine', dName: '', dPhone: '', dAddress: '' };
@@ -89,7 +90,7 @@ export function render(root) {
     <div class="searchwrap">
       <div class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" placeholder="${s.preset === 'clothes' ? 'ابحث بالاسم أو امسح الباركود' : 'ابحث عن طبق أو مشروب'}" value="${esc(filter)}" autocomplete="off" enterkeyhint="done">
+        <input id="q" placeholder="${L().searchSale}" value="${esc(filter)}" autocomplete="off" enterkeyhint="done">
         ${filter ? '<button class="clr" id="qclr">✕</button>' : ''}
       </div>
     </div>
@@ -113,7 +114,7 @@ export function render(root) {
     </div>` : `<div class="card empty">
       <svg viewBox="0 0 24 24"><path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2V8.2Z"/></svg>
       <div style="font-weight:600;color:var(--ink2)">${q ? 'مفيش نتائج للبحث' : 'ضيف أصناف الأول'}</div>
-      <button class="btn btn-primary" style="margin-top:14px" data-new="${q ? 'product' : 'product'}">${s.preset === 'clothes' ? 'إضافة صنف' : 'إضافة طبق'}</button>
+      <button class="btn btn-primary" style="margin-top:14px" data-new="${q ? 'product' : 'product'}">${L().addItem}</button>
     </div>`}
 
     ${cart.length ? `<div class="cartbar"><div class="cartbar-inner">
@@ -338,7 +339,7 @@ function openCheckout(root) {
         <div class="hint">الباقي هيتسجل على حساب العميل كرصيد.</div>
       </div>
     </div>
-    ${preset === 'restaurant' ? `<div class="field"><label>رقم الطاولة (اختياري)</label><input class="input" id="table" inputmode="numeric" value="${esc(opts.table)}" placeholder="مثال: 4"></div>` : ''}
+    ${L().hasService ? `<div class="field"><label>رقم الطاولة (اختياري)</label><input class="input" id="table" inputmode="numeric" value="${esc(opts.table)}" placeholder="مثال: 4"></div>` : ''}
     ${activeEmps().length ? `<div class="field"><label>الموظف (اختياري)</label>
       <select class="input" id="emp-sel">
         <option value="">بدون</option>

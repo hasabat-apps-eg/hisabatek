@@ -4,6 +4,7 @@ import { state, stats, salesIn, topProducts, lowStockList, cashInHand, receivabl
 import { go } from '../nav.js';
 import { startOfMonth, startOfDay } from '../util.js';
 import { openSale } from './sale.js';
+import { L } from '../labels.js';
 
 const ic = {
   sale: '<path d="M6 6h15l-1.8 8.5a2 2 0 0 1-2 1.6H9.2a2 2 0 0 1-2-1.6L5.2 4H3"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="17.5" cy="20" r="1.3"/>',
@@ -66,18 +67,18 @@ export function render(root) {
         <div class="pc-row"><span>إجمالي الربح</span><b>${money(p.profit, false)}</b></div>
         <div class="pc-row"><span>المصاريف</span><b>− ${money(p.expenses, false)}</b></div>
       </div>
-      ${s.preset === 'restaurant' ? (() => {
+      ${L().hasService ? (() => {
         const rows = salesIn(pf, pt);
         const dine = rows.filter((x) => x.otype !== 'delivery').reduce((a, x) => a + Number(x.total || 0), 0);
         const del = rows.filter((x) => x.otype === 'delivery').reduce((a, x) => a + Number(x.total || 0), 0);
-        return rows.length ? `<div class="pc-row" style="margin-top:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px"><span>مبيعات صالة / دليفري</span><b>صالة ${money(dine, false)} <i>·</i> دليفري ${money(del, false)}</b></div>` : '';
+        return rows.length ? `<div class="pc-row" style="margin-top:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px"><span>${L().splitLabel}</span><b>${L().dine} ${money(dine, false)} <i>·</i> ${L().delivery} ${money(del, false)}</b></div>` : '';
       })() : ''}
       <div class="pc-note">الفواتير الآجلة بتتحسب مبيعات وقت الفاتورة، والتحصيل بعد كده مش مضاف هنا. سحب صاحب المحل الشخصي مش محسوب مصروف.</div>
     </div>
 
     <div class="qa" style="margin-top:12px">
       <button data-a="sale"><svg viewBox="0 0 24 24">${ic.sale}</svg>بيع جديد</button>
-      <button data-a="product"><svg viewBox="0 0 24 24">${ic.box}</svg>${preset === 'clothes' ? 'صنف جديد' : 'طبق جديد'}</button>
+      <button data-a="product"><svg viewBox="0 0 24 24">${ic.box}</svg>${L().newItem}</button>
       <button data-a="customer"><svg viewBox="0 0 24 24">${ic.user}</svg>عميل جديد</button>
       <button data-a="expense"><svg viewBox="0 0 24 24">${ic.exp}</svg>مصروف</button>
     </div>

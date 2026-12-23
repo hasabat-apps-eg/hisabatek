@@ -1,8 +1,8 @@
-const V = 'hisabatek-v1.3.0';
+const V = 'hisabatek-v1.4.0';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './css/app.css', './css/print.css',
-  './js/app.js', './js/util.js', './js/store.js', './js/license.js', './js/print.js', './js/nav.js', './js/bus.js', './js/config.js', './js/paybox.js', './js/revoke.js', './js/contact.js', './js/diag.js', './js/update.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/license.js', './js/print.js', './js/nav.js', './js/bus.js', './js/config.js', './js/paybox.js', './js/revoke.js', './js/contact.js', './js/diag.js', './js/update.js', './js/labels.js',
   './js/screens/home.js', './js/screens/sale.js', './js/screens/products.js',
   './js/screens/people.js', './js/screens/more.js', './js/screens/ops.js', './js/screens/invoice.js',
   './fonts/alexandria-arabic.woff2', './fonts/alexandria-latin.woff2',

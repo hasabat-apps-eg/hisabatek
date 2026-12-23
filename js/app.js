@@ -8,6 +8,7 @@ import { checkRevoked } from './revoke.js';
 import { logError, bugReportLink } from './diag.js';
 import { checkUpdate } from './update.js';
 import { APP_VERSION } from './config.js';
+import { L } from './labels.js';
 import { bindRender, refresh } from './bus.js';
 import * as home from './screens/home.js';
 import * as sale from './screens/sale.js';
@@ -60,6 +61,11 @@ function renderHeader() {
   setTrialChip();
 }
 
+function setTabLabels() {
+  const el = document.querySelector('#tabbar [data-nav="products"] span');
+  if (el) el.textContent = L().productsTab;
+}
+
 function setTab(name) {
   const active = TABS[name] || '';
   $$('#tabbar .tab').forEach((b) => b.classList.toggle('active', b.dataset.nav === active));
@@ -75,6 +81,7 @@ export function render() {
     history.replaceState(null, '', location.pathname + location.search + clean);
   }
   renderHeader();
+  setTabLabels();
   setTab(route.name);
   const view = $('#view');
   view.innerHTML = '';
