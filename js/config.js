@@ -12,8 +12,10 @@ export const OWNER_INSTAPAY_LINK = 'https://ipn.eg/S/esqhl201110618993/instapay/
 export const OWNER_CONTACT = '+201110618993';
 export const OWNER_CONTACT_LABEL = 'خدمة العملاء';
 
-// سطر السعر اللي يظهر في صندوق الدفع (سيبه فاضي لو مش عايزه)
-export const OWNER_PRICE = '';
+// سعر التطبيق — الرقم والفترة منفصلين (الفترة: «شهر» / «سنة» / «مرة واحدة»)
+// سيب الفترة فاضية لحد ما تتحدد، والرقم هيظهر لوحده
+export const OWNER_PRICE = 750;
+export const OWNER_PRICE_PERIOD = 'مرة واحدة';
 
 // ── التحقق الأونلاين من الترخيص (اختياري) ─────────────────────
 // سيبه فاضي = التطبيق بيقرأ ملف الإلغاء الثابت license/revoked.json من نفس الموقع.

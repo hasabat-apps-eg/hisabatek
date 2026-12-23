@@ -1,5 +1,5 @@
 // صندوق الدفع على شاشة التنشيط — بيقرأ الإعدادات من config.js
-import { OWNER_INSTAPAY, OWNER_INSTAPAY_LINK, OWNER_CONTACT, OWNER_PRICE } from './config.js';
+import { OWNER_INSTAPAY, OWNER_INSTAPAY_LINK, OWNER_CONTACT, OWNER_PRICE, OWNER_PRICE_PERIOD } from './config.js';
 import { state } from './store.js';
 import { toast } from './util.js';
 
@@ -10,7 +10,9 @@ export function payBoxHTML() {
   const handle = String(OWNER_INSTAPAY || '').trim();
   const link = String(OWNER_INSTAPAY_LINK || '').trim();
   const contact = digits(OWNER_CONTACT);
-  const price = String(OWNER_PRICE || '').trim();
+  const amount = Number(OWNER_PRICE) || 0;
+  const period = String(OWNER_PRICE_PERIOD || '').trim();
+  const priceText = amount ? `${amount.toLocaleString('en-US')} ج.م${period ? ' / ' + period : ''}` : '';
   const hasHandle = !!handle;
   const msg = encodeURIComponent(`السلام عليكم، عايز كود تنشيط «حساباتك». كود الجهاز: ${state().license.deviceId}`);
   const wa = contact ? `https://wa.me/${contact}?text=${msg}` : '';
@@ -20,7 +22,7 @@ export function payBoxHTML() {
       <span class="paybox-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19"/><path d="M6 14.5h4"/></svg></span>
       <div>
         <div class="paybox-title">للتنشيط: حوّل قيمة الاشتراك على إنستاباي</div>
-        <div class="paybox-sub">${price ? esc_(price) : 'وبعدها ابعت صورة التحويل وهيوصلك كود التنشيط'}</div>
+        <div class="paybox-sub">${priceText ? 'قيمة الاشتراك: <b>' + esc_(priceText) + '</b>' : 'وبعدها ابعت صورة التحويل وهيوصلك كود التنشيط'}</div>
       </div>
     </div>
 
