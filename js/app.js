@@ -1,0 +1,163 @@
+// نقطة البداية: التحميل، التنقل، الهيدر، قفل الترخيص
+import { $, $$, h, esc, toast } from './util.js';
+import { load, state, onChange, prefs } from './store.js';
+import { ensureLicense, licenseStatus, activate } from './license.js';
+import { current, go } from './nav.js';
+import { bindRender, refresh } from './bus.js';
+import * as home from './screens/home.js';
+import * as sale from './screens/sale.js';
+import * as products from './screens/products.js';
+import * as people from './screens/people.js';
+import * as more from './screens/more.js';
+import * as ops from './screens/ops.js';
+
+const SCREENS = {
+  home, sale, products, product: products,
+  people, customer: people, supplier: people,
+  more, settings: more, setup: more, license: more, backup: more,
+  purchases: ops, expenses: ops, invoices: ops, invoice: ops,
+};
+const TABS = {
+  home: 'home', sale: 'sale', products: 'products', product: 'products',
+  people: 'people', customer: 'people', supplier: 'people',
+  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', setup: '',
+};
+
+let deferredInstall = null;
+
+function setTrialChip() {
+  const chip = $('#trial-chip');
+  const txt = $('#trial-chip-text');
+  const st = licenseStatus();
+  if (!chip) return;
+  if (st.mode === 'active') {
+    chip.hidden = false; chip.classList.remove('warn');
+    txt.textContent = st.daysLeft > 30 ? 'مفعّل' : `مفعّل · ${st.daysLeft} يوم`;
+    chip.querySelector('svg').innerHTML = '<path d="M20 6 9 17l-5-5"/>';
+  } else if (st.mode === 'trial') {
+    chip.hidden = false;
+    chip.classList.toggle('warn', st.daysLeft <= 2);
+    txt.textContent = `تجربة · ${st.daysLeft} يوم`;
+    chip.querySelector('svg').innerHTML = '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6V12l3 1.8"/>';
+  } else {
+    chip.hidden = true;
+  }
+  chip.onclick = () => go('/license');
+}
+
+function renderHeader() {
+  const s = state().shop;
+  $('#tb-name').textContent = s.name || 'حساباتك';
+  const presetLbl = s.preset === 'clothes' ? 'محل ملابس' : 'مطعم';
+  $('#tb-sub').textContent = s.name
+    ? `${presetLbl} · ${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}`
+    : 'برنامج الحسابات';
+  setTrialChip();
+}
+
+function setTab(name) {
+  const active = TABS[name] || '';
+  $$('#tabbar .tab').forEach((b) => b.classList.toggle('active', b.dataset.nav === active));
+}
+
+export function render() {
+  const route = current();
+  const mod = SCREENS[route.name];
+  if (!mod) { go('/home'); return; }
+  // نشيل الاستعلام بعد قراءته مرة واحدة (عشان إعادة الرسم متفتحش الشيت تاني)
+  if (location.hash.includes('?')) {
+    const clean = location.hash.split('?')[0];
+    history.replaceState(null, '', location.pathname + location.search + clean);
+  }
+  renderHeader();
+  setTab(route.name);
+  const view = $('#view');
+  view.innerHTML = '';
+  try {
+    mod.render(view, route);
+  } catch (e) {
+    console.error(e);
+    view.innerHTML = `<div class="empty">حصل خطأ في العرض<br><span class="small">${esc(e.message)}</span></div>`;
+  }
+  window.scrollTo(0, 0);
+}
+
+/* ---------------- قفل الترخيص ---------------- */
+export function maybeLock() {
+  const st = licenseStatus();
+  const existing = $('#lock');
+  if (st.mode !== 'expired') { if (existing) existing.remove(); document.body.classList.remove('locked'); return; }
+  if (existing) return;
+  const el = h(`<div class="lock" id="lock">
+    <div class="lock-inner">
+      <div class="lock-mark">ح</div>
+      <h2>انتهت فترة التجربة</h2>
+      <p>التجربة المجانية 7 أيام خلصت. للاستمرار، ابعت كود الجهاز ده للمطوّر وهيوصلك كود التنشيط.</p>
+      <div class="devbox">
+        <div class="small muted">كود الجهاز</div>
+        <div class="code" id="lk-dev">${esc(state().license.deviceId)}</div>
+        <button class="btn btn-soft btn-sm" id="lk-copy" style="margin-top:8px">نسخ الكود</button>
+      </div>
+      <div class="field" style="text-align:right">
+        <label>كود التنشيط</label>
+        <input class="input" id="lk-code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" style="text-align:center;letter-spacing:1px;font-weight:700">
+      </div>
+      <button class="btn btn-primary btn-block" id="lk-go">تنشيط النسخة</button>
+      <p class="small" style="margin-top:14px">بياناتك محفوظة على جهازك ومش هتتأثر.</p>
+    </div>
+  </div>`);
+  document.body.appendChild(el);
+  document.body.classList.add('locked');
+  el.querySelector('#lk-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(state().license.deviceId); toast('تم نسخ كود الجهاز', 'ok'); }
+    catch { toast('كود الجهاز: ' + state().license.deviceId); }
+  };
+  el.querySelector('#lk-go').onclick = async () => {
+    const res = await activate(el.querySelector('#lk-code').value);
+    if (!res.ok) { toast(res.error || 'كود غير صحيح', 'err'); return; }
+    toast('تم التنشيط. أهلاً بيك', 'ok');
+    el.remove(); document.body.classList.remove('locked');
+    renderHeader(); render();
+  };
+}
+
+/* ---------------- تثبيت التطبيق ---------------- */
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+export function installApp() {
+  if (deferredInstall) {
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(() => { deferredInstall = null; });
+    return true;
+  }
+  return false;
+}
+export function isStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+/* ---------------- إقلاع ---------------- */
+function boot() {
+  load();
+  ensureLicense();
+  const b = $('#boot'); if (b) b.remove();
+  $('#app').hidden = false;
+  bindRender(render);
+  renderHeader();
+  window.addEventListener('hashchange', render);
+  $$('#tabbar .tab').forEach((b) => { b.onclick = () => go('/' + b.dataset.nav); });
+  $('#tb-settings').onclick = () => go('/settings');
+  onChange(renderHeader);
+  const route = current();
+  if (!state().shop.name && !prefs().onboarded) go('/setup');
+  else render();
+  maybeLock();
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+  });
+}

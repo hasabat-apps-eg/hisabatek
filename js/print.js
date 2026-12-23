@@ -1,0 +1,156 @@
+// الفواتير والطباعة
+import { state } from './store.js';
+import { money2, fmtDate, fmtTime, esc } from './util.js';
+
+function shopHead() {
+  const s = state().shop;
+  return {
+    name: s.name || 'متجري',
+    phone: s.phone || '',
+    address: s.address || '',
+    taxNo: s.taxNo || '',
+    logo: s.logo || '',
+    thanks: s.thanks || 'شكراً لتعاملكم معنا',
+  };
+}
+
+function lines(sale) {
+  return sale.items.map((it, i) => {
+    const name = it.varLabel ? `${it.name} — ${it.varLabel}` : it.name;
+    return { i: i + 1, name, qty: Number(it.qty), price: Number(it.price), total: Number(it.qty) * Number(it.price), unit: it.unit || '' };
+  });
+}
+
+export function invoiceHTML(sale, layout = 'a4') {
+  const sh = shopHead();
+  const rows = lines(sale);
+  const cust = sale.customerName || (sale.method === 'credit' ? 'عميل آجل' : 'عميل نقدي');
+  const metaBits = [sh.phone && `ت: <span dir="ltr">${esc(sh.phone)}</span>`, esc(sh.address), sh.taxNo && `الرقم الضريبي: <span dir="ltr">${esc(sh.taxNo)}</span>`].filter(Boolean);
+  const payLbl = sale.method === 'credit' ? 'آجل' : 'نقدي';
+  const remaining = Number(sale.total) - Number(sale.paid || 0);
+
+  if (layout === '80') {
+    return `<div class="inv inv-80" dir="rtl">
+      <div class="head">
+        ${sh.logo ? `<img class="inv-logo" src="${sh.logo}" alt="" style="max-height:38px;margin:0 auto 3px">` : ''}
+        <div class="shop-name">${esc(sh.name)}</div>
+        ${metaBits.length ? `<div class="shop-meta">${metaBits.join(' · ')}</div>` : ''}
+      </div>
+      <div class="meta"><span>فاتورة #${sale.no}</span><span>${fmtDate(sale.at)} ${fmtTime(sale.at)}</span></div>
+      <div class="meta"><span>${esc(cust)}</span><span>${payLbl}${sale.table ? ' · طاولة ' + esc(sale.table) : ''}</span></div>
+      <table class="items">
+        <thead><tr><th>الصنف</th><th style="width:16mm;text-align:center">كمية</th><th style="width:18mm;text-align:left">إجمالي</th></tr></thead>
+        <tbody>
+        ${rows.map((r) => `<tr>
+          <td><div class="line-name">${esc(r.name)}</div><div class="sub" dir="ltr">${r.qty} × ${r.price.toFixed(2)}</div></td>
+          <td style="text-align:center">${r.qty}</td>
+          <td style="text-align:left">${r.total.toFixed(2)}</td>
+        </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="totals">
+        <div class="r"><span>الإجمالي</span><span>${Number(sale.sub).toFixed(2)}</span></div>
+        ${Number(sale.disc) > 0 ? `<div class="r"><span>الخصم</span><span>-${Number(sale.disc).toFixed(2)}</span></div>` : ''}
+        <div class="r big"><span>الصافي</span><span>${Number(sale.total).toFixed(2)} ج.م</span></div>
+        <div class="r"><span>المدفوع</span><span>${Number(sale.paid || 0).toFixed(2)}</span></div>
+        ${remaining > 0.009 ? `<div class="r"><span>المتبقي</span><span>${remaining.toFixed(2)}</span></div>` : ''}
+      </div>
+      <div class="thanks">${esc(sh.thanks)}</div>
+      <div class="foot">حساباتك · ${fmtDate(sale.at)} ${fmtTime(sale.at)}</div>
+    </div>`;
+  }
+
+  return `<div class="inv inv-a4" dir="rtl">
+    <div class="head">
+      <div class="brand">
+        ${sh.logo ? `<img class="inv-logo" src="${sh.logo}" alt="">` : ''}
+        <div>
+          <div class="shop-name">${esc(sh.name)}</div>
+          <div class="shop-meta">${metaBits.join('<br>')}</div>
+        </div>
+      </div>
+      <div class="doc">
+        <div class="doc-title">فاتورة بيع</div>
+        <div class="doc-meta">رقم: ${sale.no}<br>${fmtDate(sale.at)} — ${fmtTime(sale.at)}<br>الدفع: ${payLbl}</div>
+      </div>
+    </div>
+    <div class="parties">
+      <div class="box">
+        <div style="font-weight:700;margin-bottom:2px">العميل</div>
+        <div>${esc(cust)}</div>
+        ${sale.customerPhone ? `<div class="muted2">${esc(sale.customerPhone)}</div>` : ''}
+        ${sale.table ? `<div class="muted2">طاولة: ${esc(sale.table)}</div>` : ''}
+      </div>
+      <div class="box">
+        <div style="font-weight:700;margin-bottom:2px">بيانات الفاتورة</div>
+        <div>عدد الأصناف: ${rows.length}</div>
+        <div class="muted2">${sale.note ? esc(sale.note) : '—'}</div>
+      </div>
+    </div>
+    <table class="items">
+      <thead><tr>
+        <th style="width:10mm">م</th><th>الصنف</th><th style="width:20mm">الكمية</th>
+        <th style="width:28mm">السعر</th><th style="width:30mm">الإجمالي</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map((r) => `<tr>
+          <td>${r.i}</td>
+          <td>${esc(r.name)}</td>
+          <td>${r.qty} ${esc(r.unit)}</td>
+          <td>${r.price.toFixed(2)}</td>
+          <td>${r.total.toFixed(2)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    <div class="totals">
+      <table>
+        <tr><td>الإجمالي الفرعي</td><td style="text-align:left">${Number(sale.sub).toFixed(2)} ج.م</td></tr>
+        <tr><td>الخصم</td><td style="text-align:left">${Number(sale.disc).toFixed(2)} ج.م</td></tr>
+        <tr class="grand"><td>الصافي المستحق</td><td style="text-align:left">${Number(sale.total).toFixed(2)} ج.م</td></tr>
+        <tr><td>المدفوع</td><td style="text-align:left">${Number(sale.paid || 0).toFixed(2)} ج.م</td></tr>
+        <tr><td>المتبقي</td><td style="text-align:left">${remaining.toFixed(2)} ج.م</td></tr>
+      </table>
+    </div>
+    <div class="thanks">${esc(sh.thanks)}</div>
+    <div class="foot"><span>شكراً لثقتكم — ${esc(sh.name)}</span><span>تم بواسطة حساباتك</span></div>
+  </div>`;
+}
+
+export function invoiceText(sale) {
+  const sh = shopHead();
+  const rows = lines(sale);
+  const remaining = Number(sale.total) - Number(sale.paid || 0);
+  return [
+    `${sh.name}`,
+    `فاتورة #${sale.no} — ${fmtDate(sale.at)} ${fmtTime(sale.at)}`,
+    sale.customerName ? `العميل: ${sale.customerName}` : '',
+    ...rows.map((r) => `• ${r.name} × ${r.qty} = ${r.total.toFixed(2)}`),
+    `الصافي: ${Number(sale.total).toFixed(2)} ج.م`,
+    Number(sale.disc) > 0 ? `الخصم: ${Number(sale.disc).toFixed(2)}` : '',
+    `المدفوع: ${Number(sale.paid || 0).toFixed(2)}` + (remaining > 0.009 ? ` — المتبقي: ${remaining.toFixed(2)}` : ''),
+    sh.thanks,
+  ].filter(Boolean).join('\n');
+}
+
+export function printInvoice(sale, layout = 'a4') {
+  const root = document.getElementById('print-root');
+  let st = document.getElementById('page-rule');
+  if (!st) { st = document.createElement('style'); st.id = 'page-rule'; document.head.appendChild(st); }
+  st.textContent = layout === '80'
+    ? '@page{size:80mm 297mm;margin:0}'
+    : '@page{size:A4;margin:0}';
+  root.innerHTML = invoiceHTML(sale, layout);
+  document.body.classList.add('printing');
+  const cleanup = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => { window.print(); }, 60);
+  setTimeout(cleanup, 4000);
+}
+
+export async function shareInvoice(sale) {
+  const text = invoiceText(sale);
+  if (navigator.share) {
+    try { await navigator.share({ title: `فاتورة #${sale.no}`, text }); return; } catch {}
+  }
+  try { await navigator.clipboard.writeText(text); alert('تم نسخ الفاتورة كنص'); } catch { alert(text); }
+}

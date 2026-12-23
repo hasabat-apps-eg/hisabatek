@@ -1,0 +1,323 @@
+// المزيد: الإعدادات، الترخيص، النسخ الاحتياطي، التهيئة
+import { esc, money, n, num, toast, sheet, confirmBox, copyText, download, fmtDate, daysBetween } from '../util.js';
+import { state, save, replaceState, freshState, prefs, setPref, cashInHand, receivables, payables } from '../store.js';
+import { go } from '../nav.js';
+import { refresh } from '../bus.js';
+import { licenseStatus, activate, prettyCode, TRIAL_DAYS, ensureLicense } from '../license.js';
+import { isStandalone, installApp } from '../app.js';
+
+export function render(root, route) {
+  if (route.name === 'settings') return settings(root);
+  if (route.name === 'license') return license(root);
+  if (route.name === 'backup') return backup(root);
+  if (route.name === 'setup') return setup(root);
+  return hub(root);
+}
+
+const I = {
+  inv: '<path d="M6 3h9l4 4v14H6V3Z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
+  cart: '<path d="M6 6h15l-1.8 8.5a2 2 0 0 1-2 1.6H9.2a2 2 0 0 1-2-1.6L5.2 4H3"/>',
+  up: '<path d="M12 3v18M7 8l5-5 5 5"/>',
+  user: '<circle cx="12" cy="8" r="3.4"/><path d="M4.5 20c0-3.4 3-5.6 7.5-5.6s7.5 2.2 7.5 5.6"/>',
+  truck: '<path d="M3 7h11v9H3V7Z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l1.7-1.3-1.9-3.3-2 .8a7.7 7.7 0 0 0-2.6-1.5L14.3 3H9.7l-.3 2.2a7.7 7.7 0 0 0-2.6 1.5l-2-.8-1.9 3.3 1.7 1.3a7.6 7.6 0 0 0 0 3l-1.7 1.3 1.9 3.3 2-.8a7.7 7.7 0 0 0 2.6 1.5l.3 2.2h4.6l.3-2.2a7.7 7.7 0 0 0 2.6-1.5l2 .8 1.9-3.3-1.7-1.3Z"/>',
+  cloud: '<path d="M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1.5A3.5 3.5 0 0 1 17.5 18H7Z"/><path d="M12 12v5M9.5 14.5 12 12l2.5 2.5"/>',
+  key: '<circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M18 12v3M15 12v2.5"/>',
+  down: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
+  shop: '<path d="M4 9h16v11H4V9Z"/><path d="M4 9l2-5h12l2 5"/><path d="M9 20v-6h6v6"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/>',
+};
+
+function row(icon, title, sub, action, attr = '') {
+  return `<div class="list-item" ${attr}>
+    <div class="avatar gray" style="background:var(--paper2)"><svg viewBox="0 0 24 24" style="width:19px;height:19px">${icon}</svg></div>
+    <div class="grow"><div class="li-title">${title}</div>${sub ? `<div class="li-sub">${sub}</div>` : ''}</div>
+    <div class="li-end muted">›</div>
+  </div>`;
+}
+
+function hub(root) {
+  const s = state().shop;
+  const st = licenseStatus();
+  const lic = st.mode === 'active' ? `مفعّل حتى ${fmtDate(st.until)}` : st.mode === 'trial' ? `تجربة مجانية · باقي ${st.daysLeft} يوم` : 'التجربة انتهت';
+  root.innerHTML = `
+    <div class="page-head"><div><h1>المزيد</h1><div class="sub">${s.preset === 'clothes' ? 'محل ملابس' : 'مطعم / كافيه'}</div></div></div>
+
+    <div class="card pad row" style="gap:12px">
+      <div class="avatar" style="width:48px;height:48px;border-radius:15px;background:linear-gradient(160deg,#137058,#0B4A3C);color:#fff">
+        ${s.logo ? `<img src="${s.logo}" style="width:100%;height:100%;object-fit:cover;border-radius:15px">` : esc((s.name || 'ح').slice(0, 1))}
+      </div>
+      <div class="grow"><div class="li-title" style="font-size:16px">${esc(s.name || 'محلي')}</div>
+        <div class="li-sub">${s.phone ? esc(s.phone) : 'ضيف رقم التليفون للفاتورة'}</div></div>
+      <button class="btn btn-sm btn-soft" data-go="/settings">تعديل</button>
+    </div>
+
+    <div class="section-title"><span>العمليات</span></div>
+    <div class="card list">
+      ${row(I.inv, 'الفواتير', 'كل فواتير البيع والطباعة', '', 'data-go="/invoices"')}
+      ${row(I.cart, 'المشتريات', 'شراء بضاعة وتحديث التكلفة', '', 'data-go="/purchases"')}
+      ${row(I.up, 'المصاريف', 'إيجار، كهرباء، مرتبات', '', 'data-go="/expenses"')}
+    </div>
+
+    <div class="section-title"><span>الأطراف</span></div>
+    <div class="card list">
+      ${row(I.user, 'العملاء', 'مستحق ليّ ' + money(receivables()), '', 'data-go="/people"')}
+      ${row(I.truck, 'الموردين', 'مستحق عليّ ' + money(payables()), '', 'data-go="/people"')}
+    </div>
+
+    <div class="section-title"><span>النظام</span></div>
+    <div class="card list">
+      ${row(I.gear, 'الإعدادات', 'بيانات المحل، الشعار، نوع النشاط', '', 'data-go="/settings"')}
+      ${row(I.cloud, 'النسخ الاحتياطي', 'تصدير واستعادة ملف البيانات', '', 'data-go="/backup"')}
+      ${row(I.key, 'الترخيص والتنشيط', lic, '', 'data-go="/license"')}
+      <div class="list-item" id="install">
+        <div class="avatar gray" style="background:var(--paper2)"><svg viewBox="0 0 24 24" style="width:19px;height:19px">${I.down}</svg></div>
+        <div class="grow"><div class="li-title">تثبيت التطبيق على الموبايل</div>
+          <div class="li-sub">${isStandalone() ? 'التطبيق متثبت بالفعل' : 'أندرويد: من قائمة المتصفح · آيفون: مشاركة ← إضافة للشاشة الرئيسية'}</div></div>
+        <div class="li-end muted">›</div>
+      </div>
+      ${row(I.info, 'عن حساباتك', 'الإصدار 1.0 · يعمل بدون إنترنت', '', 'data-about')}
+    </div>
+    <div style="height:20px"></div>
+  `;
+  root.querySelectorAll('[data-go]').forEach((el) => el.onclick = () => go(el.dataset.go));
+  root.querySelector('#install').onclick = () => {
+    if (!installApp()) toast('اتبع خطوات المتصفح لإضافة التطبيق للشاشة الرئيسية');
+  };
+  root.querySelector('[data-about]').onclick = () => sheet({
+    title: 'عن حساباتك',
+    body: `<p class="small" style="line-height:1.8">حساباتك — برنامج حسابات عربي للمطاعم ومحلات الملابس.<br>
+      بياناتك محفوظة على جهازك فقط، والتطبيق بيعمل بدون إنترنت.<br>
+      الإصدار 1.0<br><br>
+      <b>نصيحة:</b> اعمل نسخة احتياطية أسبوعياً من صفحة النسخ الاحتياطي، واحفظ الملف على واتساب أو جوجل درايف.</p>`,
+    foot: '<button class="btn btn-ghost btn-block" data-x>تمام</button>',
+    onMount(el, close) { el.querySelector('[data-x]').onclick = close; },
+  });
+}
+
+function setup(root) {
+  const s = state().shop;
+  root.innerHTML = `
+    <div style="padding:14px 2px 0">
+      <div class="lock-mark" style="margin:0 0 14px">ح</div>
+      <h1 style="font-size:24px;font-weight:700;letter-spacing:-.4px">أهلاً بيك في حساباتك</h1>
+      <p class="muted" style="font-size:13.5px;margin-top:6px">دقيقتين ونكون جاهزين. بياناتك بتتخزن على جهازك وبتشتغل بدون إنترنت.</p>
+    </div>
+    <div class="card pad" style="margin-top:16px">
+      <div class="field"><label>اسم المحل / المطعم</label>
+        <input class="input" id="su-name" placeholder="مثال: مطعم البركة" value="${esc(s.name)}" autocomplete="off"></div>
+      <div class="field"><label>نوع النشاط</label>
+        <div class="seg" id="su-preset">
+          <button data-p="restaurant" class="${s.preset === 'clothes' ? '' : 'on'}">مطعم / كافيه</button>
+          <button data-p="clothes" class="${s.preset === 'clothes' ? 'on' : ''}">محل ملابس</button>
+        </div>
+        <div class="hint">بيغيّر المسميات والحقول: منيو وطاولة للمطعم، مقاسات وألوان وباركود للملابس.</div>
+      </div>
+      <div class="inline2">
+        <div class="field"><label>التليفون</label><input class="input" id="su-phone" inputmode="tel" value="${esc(s.phone)}" placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label>الرقم الضريبي</label><input class="input" id="su-tax" value="${esc(s.taxNo)}" placeholder="اختياري"></div>
+      </div>
+      <div class="field"><label>رصيد افتتاحي في الدرج</label>
+        <input class="input" id="su-cash" inputmode="decimal" value="${s.openingCash || ''}" placeholder="0">
+        <div class="hint">الكاش اللي موجود في الدرج دلوقتي، بيتحسب في النقدية.</div></div>
+    </div>
+    <button class="btn btn-primary btn-block" id="su-go" style="margin-top:16px">يلا نبدأ</button>
+    <div class="small muted center" style="margin-top:12px">7 أيام تجربة مجانية · من غير بطاقة</div>
+  `;
+  let preset = s.preset;
+  root.querySelectorAll('#su-preset button').forEach((b) => b.onclick = () => {
+    preset = b.dataset.p;
+    root.querySelectorAll('#su-preset button').forEach((x) => x.classList.toggle('on', x === b));
+  });
+  root.querySelector('#su-go').onclick = () => {
+    const name = root.querySelector('#su-name').value.trim();
+    if (!name) { toast('اكتب اسم المحل', 'err'); return; }
+    s.name = name; s.preset = preset;
+    s.phone = root.querySelector('#su-phone').value.trim();
+    s.taxNo = root.querySelector('#su-tax').value.trim();
+    s.openingCash = num(root.querySelector('#su-cash').value);
+    save(); setPref('onboarded', true);
+    go('/home'); refresh(); toast('تم التجهيز', 'ok');
+  };
+}
+
+function settings(root) {
+  const s = state().shop;
+  root.innerHTML = `
+    <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>الإعدادات</h1><div class="sub">بيانات المحل بتظهر على الفواتير</div></div></div>
+    <div class="card pad">
+      <div class="row" style="gap:12px;margin-bottom:12px">
+        <div class="avatar" style="width:56px;height:56px;border-radius:16px;background:var(--brandsoft);color:var(--brandink);overflow:hidden">
+          ${s.logo ? `<img src="${s.logo}" style="width:100%;height:100%;object-fit:cover">` : '<svg viewBox="0 0 24 24" style="width:24px;height:24px">' + I.shop + '</svg>'}
+        </div>
+        <div class="grow">
+          <button class="btn btn-sm btn-soft" id="logo-btn">${s.logo ? 'تغيير الشعار' : 'رفع شعار المحل'}</button>
+          ${s.logo ? '<button class="btn btn-sm btn-ghost" id="logo-del" style="margin-inline-start:6px">حذف</button>' : ''}
+          <div class="hint" style="margin-top:4px">صورة مربعة أفضل حاجة</div>
+        </div>
+        <input type="file" id="logo-file" accept="image/*" class="hidden">
+      </div>
+      <div class="field"><label>اسم المحل</label><input class="input" id="st-name" value="${esc(s.name)}"></div>
+      <div class="inline2">
+        <div class="field"><label>التليفون</label><input class="input" id="st-phone" inputmode="tel" value="${esc(s.phone)}"></div>
+        <div class="field"><label>الرقم الضريبي</label><input class="input" id="st-tax" value="${esc(s.taxNo)}"></div>
+      </div>
+      <div class="field"><label>العنوان</label><input class="input" id="st-addr" value="${esc(s.address)}"></div>
+      <div class="field"><label>جملة الشكر في الفاتورة</label><input class="input" id="st-thanks" value="${esc(s.thanks)}"></div>
+      <div class="inline2">
+        <div class="field"><label>حد تنبيه المخزون</label><input class="input" id="st-low" inputmode="numeric" value="${s.lowStock}"></div>
+        <div class="field"><label>رصيد افتتاحي</label><input class="input" id="st-cash" inputmode="decimal" value="${s.openingCash || 0}"></div>
+      </div>
+      <div class="field"><label>نوع النشاط</label>
+        <div class="seg" id="st-preset">
+          <button data-p="restaurant" class="${s.preset === 'clothes' ? '' : 'on'}">مطعم</button>
+          <button data-p="clothes" class="${s.preset === 'clothes' ? 'on' : ''}">ملابس</button>
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-primary btn-block" id="st-save" style="margin-top:14px">حفظ الإعدادات</button>
+    <button class="btn btn-danger btn-block" id="st-reset" style="margin-top:8px">مسح كل البيانات</button>
+    <div style="height:20px"></div>
+  `;
+  let preset = s.preset;
+  root.querySelectorAll('#st-preset button').forEach((b) => b.onclick = () => {
+    preset = b.dataset.p;
+    root.querySelectorAll('#st-preset button').forEach((x) => x.classList.toggle('on', x === b));
+  });
+  root.querySelector('#bk').onclick = () => go('/more');
+  const file = root.querySelector('#logo-file');
+  root.querySelector('#logo-btn').onclick = () => file.click();
+  file.onchange = () => {
+    const f = file.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 360;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        s.logo = cv.toDataURL('image/jpeg', 0.82);
+        save(); settings(root); toast('تم رفع الشعار', 'ok');
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  };
+  const ld = root.querySelector('#logo-del');
+  if (ld) ld.onclick = () => { s.logo = ''; save(); settings(root); };
+  root.querySelector('#st-save').onclick = () => {
+    s.name = root.querySelector('#st-name').value.trim() || s.name;
+    s.phone = root.querySelector('#st-phone').value.trim();
+    s.taxNo = root.querySelector('#st-tax').value.trim();
+    s.address = root.querySelector('#st-addr').value.trim();
+    s.thanks = root.querySelector('#st-thanks').value.trim();
+    s.lowStock = num(root.querySelector('#st-low').value) || 5;
+    s.openingCash = num(root.querySelector('#st-cash').value);
+    s.preset = preset;
+    save(); toast('تم الحفظ', 'ok'); go('/more');
+  };
+  root.querySelector('#st-reset').onclick = async () => {
+    if (!await confirmBox({ title: 'مسح كل البيانات؟', text: 'هيتم مسح الأصناف والفواتير والعملاء نهائياً. اعمل نسخة احتياطية الأول.', ok: 'مسح الكل', danger: true })) return;
+    const dev = state().license;
+    const fresh = freshState();
+    fresh.license = dev;
+    replaceState(fresh);
+    setPref('onboarded', false);
+    go('/setup');
+  };
+}
+
+function license(root) {
+  const st = licenseStatus();
+  const L = state().license;
+  const until = st.mode === 'active' ? fmtDate(st.until) : '';
+  root.innerHTML = `
+    <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>الترخيص</h1><div class="sub">التنشيط بيتم بكود بيتحط مرة واحدة</div></div></div>
+
+    <div class="card pad" style="background:linear-gradient(150deg,#116450,#0A4237);color:#fff;border:0">
+      <div class="small" style="opacity:.82">${st.mode === 'active' ? 'النسخة مفعّلة' : st.mode === 'trial' ? 'تجربة مجانية' : 'التجربة انتهت'}</div>
+      <div style="font-size:24px;font-weight:700;margin-top:2px">${st.mode === 'active' ? 'مفعّل حتى ' + until : st.mode === 'trial' ? 'باقي ' + st.daysLeft + ' يوم' : 'محتاج تنشيط'}</div>
+      <div class="small" style="opacity:.82;margin-top:4px">${st.mode === 'active' ? 'شكراً لثقتك' : `التجربة ${TRIAL_DAYS} أيام من أول تشغيل`}</div>
+    </div>
+
+    <div class="section-title"><span>كود الجهاز</span></div>
+    <div class="card pad center">
+      <div class="code" style="font-size:22px;font-weight:700;letter-spacing:3px">${esc(L.deviceId)}</div>
+      <div class="small muted" style="margin-top:6px">ابعت الكود ده للمطوّر على واتساب/تيليجرام مع إيصال التحويل</div>
+      <button class="btn btn-soft btn-sm" id="cp" style="margin-top:10px">نسخ كود الجهاز</button>
+    </div>
+
+    <div class="section-title"><span>كود التنشيط</span></div>
+    <div class="card pad">
+      <div class="field" style="margin:0">
+        <input class="input" id="lc" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" value="${esc(L.code || '')}" style="text-align:center;letter-spacing:1.5px;font-weight:700" autocomplete="off">
+      </div>
+      <button class="btn btn-primary btn-block" id="lc-go" style="margin-top:10px">تنشيط</button>
+      <div class="hint" style="margin-top:8px">الكود بيشتغل على الجهاز ده بس، وبدون إنترنت.</div>
+    </div>
+    <div style="height:20px"></div>
+  `;
+  root.querySelector('#bk').onclick = () => go('/more');
+  root.querySelector('#cp').onclick = () => copyText(L.deviceId);
+  root.querySelector('#lc-go').onclick = async () => {
+    const res = await activate(root.querySelector('#lc').value);
+    if (!res.ok) { toast(res.error, 'err'); return; }
+    toast('تم تنشيط النسخة', 'ok'); refresh();
+  };
+}
+
+function backup(root) {
+  const s = state();
+  const p = prefs();
+  const counts = `${s.products.length} صنف · ${s.sales.length} فاتورة · ${s.customers.length} عميل`;
+  root.innerHTML = `
+    <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>النسخ الاحتياطي</h1><div class="sub">${counts}</div></div></div>
+    <div class="card pad">
+      <div class="row" style="gap:12px">
+        <div class="avatar" style="background:var(--brandsoft);color:var(--brandink)"><svg viewBox="0 0 24 24" style="width:20px;height:20px">${I.cloud}</svg></div>
+        <div class="grow"><div class="li-title">تصدير نسخة</div><div class="li-sub">ملف واحد فيه كل بياناتك</div></div>
+        <button class="btn btn-sm btn-primary" id="exp">تصدير</button>
+      </div>
+      <div class="row" style="gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+        <div class="avatar" style="background:var(--goldsoft);color:#7A5518"><svg viewBox="0 0 24 24" style="width:20px;height:20px">${I.down}</svg></div>
+        <div class="grow"><div class="li-title">استعادة نسخة</div><div class="li-sub">هتستبدل البيانات الحالية</div></div>
+        <button class="btn btn-sm btn-ghost" id="imp">اختيار ملف</button>
+      </div>
+      <input type="file" id="imp-file" accept=".json,application/json" class="hidden">
+      <div class="hint" style="margin-top:12px">آخر تصدير: ${p.lastBackup ? fmtDate(p.lastBackup) : 'لسه مفيش'}</div>
+    </div>
+    <div class="card pad" style="margin-top:12px">
+      <div class="li-title" style="margin-bottom:6px">ليه النسخة مهمة؟</div>
+      <p class="small muted" style="line-height:1.8">البيانات محفوظة على الموبايل نفسه. لو غيّرت الجهاز أو مسحت المتصفح، النسخة الاحتياطية هي اللي بترجّع كل حاجة. صدّر نسخة كل أسبوع وابعت الملف لنفسك على واتساب.</p>
+    </div>
+  `;
+  root.querySelector('#bk').onclick = () => go('/more');
+  root.querySelector('#exp').onclick = () => {
+    const data = JSON.stringify({ app: 'hisabatek', version: 1, exportedAt: new Date().toISOString(), data: state() }, null, 1);
+    const name = `hisabatek-${new Date().toISOString().slice(0, 10)}.json`;
+    download(name, data);
+    setPref('lastBackup', new Date().toISOString());
+    toast('تم تصدير النسخة', 'ok');
+  };
+  const fi = root.querySelector('#imp-file');
+  root.querySelector('#imp').onclick = () => fi.click();
+  fi.onchange = () => {
+    const f = fi.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = async () => {
+      try {
+        const obj = JSON.parse(rd.result);
+        const data = obj.data || obj;
+        if (!data || !data.shop) throw new Error('ملف غير صالح');
+        if (!await confirmBox({ title: 'استعادة النسخة؟', text: 'هيتم استبدال كل البيانات الحالية ببيانات الملف.', ok: 'استعادة' })) return;
+        const dev = state().license;
+        replaceState(data);
+        state().license = Object.assign({}, state().license, { deviceId: dev.deviceId, trialStart: dev.trialStart, activatedUntil: dev.activatedUntil, code: dev.code });
+        save(); go('/home'); refresh(); toast('تمت الاستعادة', 'ok');
+      } catch (e) { toast('الملف مش صالح', 'err'); }
+    };
+    rd.readAsText(f);
+  };
+}

@@ -1,0 +1,261 @@
+// التخزين والحسابات
+import { r2, n, uid, startOfDay, startOfMonth, dayKey, monthKey } from './util.js';
+
+const KEY = 'hisabatek.data.v1';
+const SETTINGS_KEY = 'hisabatek.prefs.v1';
+
+let S = null;
+const listeners = new Set();
+
+export function freshState() {
+  return {
+    v: 1,
+    createdAt: new Date().toISOString(),
+    shop: {
+      name: '', phone: '', address: '', taxNo: '', logo: '',
+      preset: 'restaurant', thanks: 'شكراً لتعاملكم معنا', lowStock: 5, openingCash: 0,
+    },
+    products: [], customers: [], suppliers: [],
+    sales: [], purchases: [], payments: [], expenses: [],
+    counters: { sale: 1, purchase: 1 },
+    license: { deviceId: '', trialStart: null, activatedUntil: null, code: '' },
+  };
+}
+
+function migrate(data) {
+  const base = freshState();
+  const d = Object.assign({}, base, data || {});
+  d.shop = Object.assign({}, base.shop, data && data.shop);
+  d.counters = Object.assign({}, base.counters, data && data.counters);
+  d.license = Object.assign({}, base.license, data && data.license);
+  ['products', 'customers', 'suppliers', 'sales', 'purchases', 'payments', 'expenses'].forEach((k) => {
+    if (!Array.isArray(d[k])) d[k] = [];
+  });
+  d.v = 1;
+  return d;
+}
+
+export function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    S = raw ? migrate(JSON.parse(raw)) : freshState();
+  } catch (e) {
+    console.warn('تعذر قراءة البيانات', e);
+    S = freshState();
+  }
+  return S;
+}
+
+export function state() { return S; }
+
+export function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(S));
+  } catch (e) {
+    console.error('تعذر الحفظ', e);
+    alert('مش قادر أحفظ البيانات. مساحة التخزين على الجهاز ممكن تكون اتملت.');
+    throw e;
+  }
+  listeners.forEach((fn) => { try { fn(); } catch (err) { console.warn(err); } });
+  return S;
+}
+
+export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
+export function replaceState(next) {
+  S = migrate(next);
+  save();
+}
+
+export function prefs() {
+  try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch { return {}; }
+}
+export function setPref(k, v) {
+  const p = prefs(); p[k] = v;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(p)); } catch {}
+}
+
+/* ---------------- lookups ---------------- */
+export const product = (id) => S.products.find((p) => p.id === id);
+export const customer = (id) => S.customers.find((c) => c.id === id);
+export const supplier = (id) => S.suppliers.find((s) => s.id === id);
+
+export function priceFor(p, wholesale) {
+  if (!p) return 0;
+  if (wholesale && n(p.wholesale) > 0) return n(p.wholesale);
+  return n(p.price);
+}
+
+export function addProduct(data) {
+  const p = Object.assign({
+    id: uid('p_'), name: '', unit: 'قطعة', cost: 0, wholesale: 0, price: 0, barcode: '',
+    cat: '', stock: 0, lowStock: n(S.shop.lowStock) || 5, variants: [], active: 1, createdAt: new Date().toISOString(),
+  }, data);
+  S.products.push(p); save(); return p;
+}
+export function updateProduct(id, patch) {
+  const p = product(id); if (!p) return;
+  Object.assign(p, patch); save(); return p;
+}
+export function deleteProduct(id) {
+  S.products = S.products.filter((p) => p.id !== id); save();
+}
+
+export function addCustomer(data) {
+  const c = Object.assign({ id: uid('c_'), name: '', phone: '', wholesale: false, note: '', createdAt: new Date().toISOString() }, data);
+  S.customers.push(c); save(); return c;
+}
+export function addSupplier(data) {
+  const c = Object.assign({ id: uid('s_'), name: '', phone: '', note: '', createdAt: new Date().toISOString() }, data);
+  S.suppliers.push(c); save(); return c;
+}
+
+/* ---------------- balances ---------------- */
+export function customerBalance(id) {
+  let bal = 0;
+  for (const s of S.sales) if (s.cid === id) bal += n(s.total) - n(s.paid);
+  for (const p of S.payments) if (p.party === 'c' && p.pid === id) bal -= n(p.amount);
+  return r2(bal);
+}
+export function supplierBalance(id) {
+  let bal = 0;
+  for (const p of S.purchases) if (p.sid === id) bal += n(p.total) - n(p.paid);
+  for (const p of S.payments) if (p.party === 's' && p.pid === id) bal -= n(p.amount);
+  return r2(bal);
+}
+export function receivables() {
+  return r2(S.customers.reduce((t, c) => { const b = customerBalance(c.id); return b > 0 ? t + b : t; }, 0));
+}
+export function payables() {
+  return r2(S.suppliers.reduce((t, s) => { const b = supplierBalance(s.id); return b > 0 ? t + b : t; }, 0));
+}
+
+export function cashInHand() {
+  let cash = n(S.shop.openingCash);
+  for (const s of S.sales) cash += n(s.paid);
+  for (const p of S.payments) if (p.party === 'c') cash += n(p.amount);
+  for (const p of S.purchases) cash -= n(p.paid);
+  for (const p of S.payments) if (p.party === 's') cash -= n(p.amount);
+  for (const e of S.expenses) cash -= n(e.amount);
+  return r2(cash);
+}
+
+/* ---------------- periods ---------------- */
+export function inRange(iso, from, to) {
+  const t = new Date(iso).getTime();
+  return t >= from.getTime() && t <= to.getTime();
+}
+
+export function salesIn(from, to) {
+  return S.sales.filter((s) => inRange(s.at, from, to));
+}
+
+export function stats(from, to) {
+  const sales = salesIn(from, to);
+  let total = 0, cost = 0, cash = 0, credit = 0, paidCredit = 0, disc = 0;
+  for (const s of sales) {
+    total += n(s.total); cost += n(s.costTotal); disc += n(s.disc);
+    if (s.method === 'credit') { credit += n(s.total); paidCredit += n(s.paid); }
+    else cash += n(s.total);
+  }
+  const expenses = S.expenses.filter((e) => inRange(e.at, from, to)).reduce((t, e) => t + n(e.amount), 0);
+  return {
+    count: sales.length, total: r2(total), cost: r2(cost), profit: r2(total - cost), discount: r2(disc),
+    cash: r2(cash), credit: r2(credit), creditPaid: r2(paidCredit), expenses: r2(expenses),
+    net: r2(total - cost - expenses),
+  };
+}
+
+export function todayStats() { return stats(startOfDay(), new Date()); }
+export function monthStats() { return stats(startOfMonth(), new Date()); }
+
+export function topProducts(from, to, limit = 5) {
+  const map = new Map();
+  for (const s of salesIn(from, to)) {
+    for (const it of s.items) {
+      const cur = map.get(it.pid) || { pid: it.pid, name: it.name, qty: 0, total: 0 };
+      cur.qty += n(it.qty); cur.total += n(it.qty) * n(it.price);
+      if (it.name) cur.name = it.name;
+      map.set(it.pid, cur);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total).slice(0, limit);
+}
+
+export function lowStockList() {
+  return S.products.filter((p) => p.active !== 0 && n(p.stock) <= n(p.lowStock) && n(p.stock) >= 0)
+    .sort((a, b) => n(a.stock) - n(b.stock));
+}
+
+/* ---------------- sales ---------------- */
+export function nextSaleNo() { const no = n(S.counters.sale) || 1; return no; }
+export function nextPurchaseNo() { const no = n(S.counters.purchase) || 1; return no; }
+
+export function createSale(sale) {
+  const no = nextSaleNo();
+  const s = Object.assign({ id: uid('s_'), no, at: new Date().toISOString(), method: 'cash', cid: '', paid: 0, disc: 0, note: '', table: '' }, sale);
+  S.sales.push(s);
+  S.counters.sale = no + 1;
+  // خصم المخزون
+  for (const it of s.items) {
+    const p = product(it.pid);
+    if (p) p.stock = r2(n(p.stock) - n(it.qty));
+  }
+  save();
+  return s;
+}
+
+export function createPurchase(pur) {
+  const no = nextPurchaseNo();
+  const p = Object.assign({ id: uid('b_'), no, at: new Date().toISOString(), sid: '', paid: 0, note: '' }, pur);
+  S.purchases.push(p);
+  S.counters.purchase = no + 1;
+  for (const it of p.items) {
+    const prod = product(it.pid);
+    if (prod) {
+      prod.stock = r2(n(prod.stock) + n(it.qty));
+      if (n(it.cost) > 0) prod.cost = r2(n(it.cost));
+    }
+  }
+  save();
+  return p;
+}
+
+export function addPayment({ party, pid, amount, note = '', at = null }) {
+  const pay = { id: uid('pay_'), party, pid, amount: r2(amount), note, at: at || new Date().toISOString() };
+  S.payments.push(pay); save(); return pay;
+}
+export function addExpense({ cat, amount, note = '', at = null }) {
+  const e = { id: uid('e_'), cat, amount: r2(amount), note, at: at || new Date().toISOString() };
+  S.expenses.push(e); save(); return e;
+}
+
+export function statement(party, pid) {
+  const rows = [];
+  if (party === 'c') {
+    for (const s of S.sales) if (s.cid === pid) {
+      rows.push({ at: s.at, kind: 'فاتورة بيع', ref: '#' + s.no, debit: n(s.total), credit: n(s.paid), id: s.id, type: 'sale' });
+    }
+    for (const p of S.payments) if (p.party === 'c' && p.pid === pid) {
+      rows.push({ at: p.at, kind: 'دفعة', ref: p.note || '', debit: 0, credit: n(p.amount), id: p.id, type: 'pay' });
+    }
+  } else {
+    for (const p of S.purchases) if (p.sid === pid) {
+      rows.push({ at: p.at, kind: 'فاتورة شراء', ref: '#' + p.no, debit: 0, credit: n(p.total) - n(p.paid), id: p.id, type: 'purchase' });
+    }
+    for (const p of S.payments) if (p.party === 's' && p.pid === pid) {
+      rows.push({ at: p.at, kind: 'دفعة', ref: p.note || '', debit: n(p.amount), credit: 0, id: p.id, type: 'pay' });
+    }
+  }
+  rows.sort((a, b) => new Date(a.at) - new Date(b.at));
+  let bal = 0;
+  for (const r of rows) {
+    if (party === 'c') { bal += r.debit - r.credit; r.balance = r2(bal); }
+    else { bal += r.credit - r.debit; r.balance = r2(bal); }
+  }
+  return rows;
+}
+
+export function salesTodayCount() { return salesIn(startOfDay(), new Date()).length; }
+export function allSalesSorted() { return [...S.sales].sort((a, b) => new Date(b.at) - new Date(a.at)); }
+export { dayKey, monthKey };
