@@ -65,6 +65,7 @@ function hub(root) {
       ${row(I.inv, 'الفواتير', 'كل فواتير البيع والطباعة', '', 'data-go="/invoices"')}
       ${row(I.cart, 'المشتريات', 'شراء بضاعة وتحديث التكلفة', '', 'data-go="/purchases"')}
       ${row(I.up, 'المصاريف', 'إيجار، كهرباء، مرتبات', '', 'data-go="/expenses"')}
+      ${row(I.truck, 'الأوردرات والشحن', 'طلبات العملاء والمندوبين', '', 'data-go="/orders"')}
     </div>
 
     <div class="section-title"><span>الأطراف</span></div>

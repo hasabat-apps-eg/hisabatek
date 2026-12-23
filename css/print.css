@@ -66,3 +66,24 @@
 .inv-80 .inv-lockup-80{display:block;height:7mm;width:auto;margin:2mm auto 0}
 .preview-wrap .inv-a4 .inv-lockup{height:16px}
 .preview-wrap .inv-80 .inv-lockup-80{height:6mm}
+
+/* ---------- بوليصة الشحن ---------- */
+.inv-slip{width:148mm;min-height:200mm;padding:8mm;font-size:11px;display:flex;flex-direction:column}
+.inv-slip .slip-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #16355F;padding-bottom:6px}
+.inv-slip .slip-shop{font-size:16px;font-weight:700;color:#16355F}
+.inv-slip .slip-meta{font-size:10px;color:#555}
+.inv-slip .slip-doc{text-align:left}
+.inv-slip .slip-title{font-size:13px;font-weight:700}
+.inv-slip .slip-no{font-size:11px;color:#555}
+.inv-slip .slip-box{border:1px solid #CCC;border-radius:4px;padding:6px 8px;margin:8px 0}
+.inv-slip .slip-lbl{font-size:9.5px;color:#777}
+.inv-slip .slip-name{font-weight:700;font-size:13px}
+.inv-slip .slip-phone{font-size:11px}
+.inv-slip .slip-addr{font-size:11px;line-height:1.6}
+.inv-slip table.slip-items{width:100%;border-collapse:collapse;font-size:10.5px}
+.inv-slip table.slip-items th{background:#16355F;color:#fff;padding:5px;text-align:right}
+.inv-slip table.slip-items td{padding:5px;border-bottom:1px solid #E4E0D6}
+.inv-slip .slip-totals{margin-top:8px;font-size:11px}
+.inv-slip .slip-totals div{display:flex;justify-content:space-between;padding:3px 0}
+.inv-slip .slip-totals .big{border-top:1px solid #999;font-weight:700;font-size:12.5px;color:#16355F}
+.inv-slip .slip-foot{margin-top:auto;border-top:1px dashed #BBB;padding-top:6px;font-size:9.5px;color:#555;display:flex;justify-content:space-between}

@@ -16,8 +16,8 @@ export function freshState() {
       preset: 'restaurant', thanks: 'شكراً لتعاملكم معنا', lowStock: 5, openingCash: 0,
     },
     products: [], customers: [], suppliers: [], employees: [],
-    sales: [], purchases: [], payments: [], expenses: [],
-    counters: { sale: 1, purchase: 1 },
+    sales: [], purchases: [], payments: [], expenses: [], orders: [],
+    counters: { sale: 1, purchase: 1, order: 1 },
     license: { deviceId: '', trialStart: null, activatedUntil: null, code: '' },
   };
 }
@@ -28,7 +28,7 @@ function migrate(data) {
   d.shop = Object.assign({}, base.shop, data && data.shop);
   d.counters = Object.assign({}, base.counters, data && data.counters);
   d.license = Object.assign({}, base.license, data && data.license);
-  ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses'].forEach((k) => {
+  ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders'].forEach((k) => {
     if (!Array.isArray(d[k])) d[k] = [];
   });
   d.v = 1;
@@ -201,6 +201,83 @@ export function lowStockList() {
 /* ---------------- sales ---------------- */
 export function nextSaleNo() { const no = n(S.counters.sale) || 1; return no; }
 export function nextPurchaseNo() { const no = n(S.counters.purchase) || 1; return no; }
+export function nextOrderNo() { const no = n(S.counters.order) || 1; return no; }
+
+/* ---------------- الأوردرات (شحن) ---------------- */
+export const ORDER_STATUS = {
+  new: 'جديد',
+  sent: 'اتبعته للشحن',
+  delivered: 'اتسلّم',
+  returned: 'مرتجع',
+  canceled: 'ملغي',
+};
+
+export function order(id) { return S.orders.find((o) => o.id === id); }
+
+export function createOrder(data) {
+  const no = nextOrderNo();
+  const o = Object.assign({
+    id: uid('o_'), no, at: new Date().toISOString(), customerName: '', phone: '', address: '',
+    items: [], shipping: 0, method: 'cod', courier: '', tracking: '', status: 'new', saleId: '', note: '',
+  }, data);
+  // الكميات بتتخصم من المخزون أول ما الأوردر يتعمل (حجز)
+  for (const it of o.items) {
+    const p = product(it.pid);
+    if (p) p.stock = r2(n(p.stock) - n(it.qty));
+  }
+  S.orders.push(o);
+  S.counters.order = no + 1;
+  save();
+  return o;
+}
+
+export function updateOrder(id, patch) {
+  const o = order(id);
+  if (o) { Object.assign(o, patch); save(); }
+  return o;
+}
+
+export function restoreOrderStock(o) {
+  for (const it of o.items) {
+    const p = product(it.pid);
+    if (p) p.stock = r2(n(p.stock) + n(it.qty));
+  }
+}
+
+export function orderTotal(o) {
+  return r2(o.items.reduce((t, it) => t + n(it.qty) * n(it.price), 0) + n(o.shipping));
+}
+
+// التسليم بيحوّل الأوردر لفاتورة عشان يتحسب في الداشبورد وحساب العميل
+export function deliverOrder(id) {
+  const o = order(id);
+  if (!o || o.saleId) return o;
+  const total = orderTotal(o);
+  const sale = createSale({
+    items: o.items.map((it) => ({ pid: it.pid, name: it.name, unit: it.unit, qty: it.qty, price: it.price, cost: it.cost, varLabel: it.varLabel || '' })),
+    sub: r2(total - n(o.shipping)), disc: 0, total, costTotal: r2(o.items.reduce((t, it) => t + n(it.qty) * n(it.cost), 0)),
+    paid: total, method: 'cash', cid: o.cid || '', customerName: o.customerName || 'عميل أوردر', customerPhone: o.phone || '',
+    note: `أوردر #${o.no}${o.courier ? ' · ' + o.courier : ''}`,
+  });
+  o.saleId = sale.id;
+  o.status = 'delivered';
+  save();
+  return o;
+}
+
+export function orderStats() {
+  const waiting = S.orders.filter((o) => o.status === 'new');
+  const withCourier = S.orders.filter((o) => o.status === 'sent');
+  const delivered = S.orders.filter((o) => o.status === 'delivered');
+  const prepaid = S.orders.filter((o) => o.method === 'prepaid' && o.status !== 'canceled' && o.status !== 'returned');
+  return {
+    waiting: waiting.length,
+    withCourier: withCourier.length,
+    collected: r2(prepaid.reduce((t, o) => t + orderTotal(o), 0)),
+    atCourier: r2(withCourier.filter((o) => o.method === 'cod').reduce((t, o) => t + orderTotal(o), 0)),
+    deliveredCount: delivered.length,
+  };
+}
 
 export function createSale(sale) {
   const no = nextSaleNo();

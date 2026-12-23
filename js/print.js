@@ -171,3 +171,48 @@ export async function shareInvoice(sale) {
   }
   try { await navigator.clipboard.writeText(text); alert('تم نسخ الفاتورة كنص'); } catch { alert(text); }
 }
+
+export function printPackingSlip(o) {
+  const sh = shopHead();
+  const root = document.getElementById('print-root');
+  let st = document.getElementById('page-rule');
+  if (!st) { st = document.createElement('style'); st.id = 'page-rule'; document.head.appendChild(st); }
+  st.textContent = '@page{size:148mm 210mm;margin:0}';
+  const total = o.items.reduce((t, it) => t + Number(it.qty) * Number(it.price), 0) + Number(o.shipping || 0);
+  root.innerHTML = `<div class="inv inv-slip" dir="rtl">
+    <div class="slip-head">
+      <div>
+        <div class="slip-shop">${esc(sh.name)}</div>
+        <div class="slip-meta">${sh.phone ? 'ت: <span dir="ltr">' + esc(sh.phone) + '</span>' : ''}</div>
+      </div>
+      <div class="slip-doc">
+        <div class="slip-title">بوليصة شحن</div>
+        <div class="slip-no">أوردر #${o.no}</div>
+      </div>
+    </div>
+    <div class="slip-box">
+      <div class="slip-lbl">المرسل إليه</div>
+      <div class="slip-name">${esc(o.customerName || '—')}</div>
+      <div class="slip-phone" dir="ltr">${esc(o.phone || '')}</div>
+      <div class="slip-addr">${esc(o.address || '')}</div>
+    </div>
+    <table class="slip-items">
+      <thead><tr><th>الصنف</th><th style="width:18mm;text-align:center">كمية</th><th style="width:24mm;text-align:left">سعر</th></tr></thead>
+      <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.varLabel ? ' — ' + esc(it.varLabel) : ''}</td><td style="text-align:center">${it.qty}</td><td style="text-align:left">${(Number(it.qty) * Number(it.price)).toFixed(2)}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="slip-totals">
+      <div><span>الشحن</span><span>${Number(o.shipping || 0).toFixed(2)}</span></div>
+      <div class="big"><span>الإجمالي المطلوب</span><span>${total.toFixed(2)} ج.م</span></div>
+      <div><span>طريقة الدفع</span><span>${o.method === 'prepaid' ? 'مدفوع مقدماً' : 'دفع عند الاستلام'}</span></div>
+    </div>
+    <div class="slip-foot">
+      <div>${o.courier ? 'المندوب: ' + esc(o.courier) : ''} ${o.tracking ? ' · تتبع: ' + esc(o.tracking) : ''}</div>
+      <div>حساباتك · ${fmtDate(o.at)}</div>
+    </div>
+  </div>`;
+  document.body.classList.add('printing');
+  const cleanup = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => { window.print(); }, 60);
+  setTimeout(cleanup, 4000);
+}

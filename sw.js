@@ -1,10 +1,10 @@
-const V = 'hisabatek-v1.6.0';
+const V = 'hisabatek-v1.7.0';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './css/app.css', './css/print.css',
   './js/app.js', './js/util.js', './js/store.js', './js/license.js', './js/print.js', './js/nav.js', './js/bus.js', './js/config.js', './js/paybox.js', './js/revoke.js', './js/contact.js', './js/diag.js', './js/update.js', './js/labels.js', './js/applock.js',
   './js/screens/home.js', './js/screens/sale.js', './js/screens/products.js',
-  './js/screens/people.js', './js/screens/more.js', './js/screens/ops.js', './js/screens/invoice.js',
+  './js/screens/people.js', './js/screens/more.js', './js/screens/ops.js', './js/screens/invoice.js', './js/screens/orders.js',
   './fonts/alexandria-arabic.woff2', './fonts/alexandria-latin.woff2',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/favicon.svg',
   './icons/favicon-32.png', './icons/apple-touch-icon.png', './icons/logo-lockup.png'

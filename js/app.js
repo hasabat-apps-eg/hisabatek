@@ -18,17 +18,19 @@ import * as products from './screens/products.js';
 import * as people from './screens/people.js';
 import * as more from './screens/more.js';
 import * as ops from './screens/ops.js';
+import * as orders from './screens/orders.js';
 
 const SCREENS = {
   home, sale, products, product: products,
   people, customer: people, supplier: people,
   more, settings: more, setup: more, license: more, backup: more, install: more,
   purchases: ops, expenses: ops, invoices: ops, invoice: ops,
+  orders, order: orders,
 };
 const TABS = {
   home: 'home', sale: 'sale', products: 'products', product: 'products',
   people: 'people', customer: 'people', supplier: 'people',
-  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', install: 'more', setup: '',
+  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', install: 'more', setup: '', orders: 'more', order: 'more',
 };
 
 let deferredInstall = null;
