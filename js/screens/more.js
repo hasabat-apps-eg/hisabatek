@@ -1,5 +1,5 @@
 // المزيد: الإعدادات، الترخيص، النسخ الاحتياطي، التهيئة
-import { esc, money, n, num, toast, sheet, confirmBox, copyText, download, fmtDate, daysBetween } from '../util.js';
+import { esc, money, n, num, toast, sheet, confirmBox, copyText, download, fmtDate, fmtTime, daysBetween } from '../util.js';
 import { state, save, replaceState, freshState, prefs, setPref, cashInHand, receivables, payables, addEmployee, updateEmployee } from '../store.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
@@ -12,7 +12,7 @@ import { APP_VERSION } from '../config.js';
 import { checkUpdate } from '../update.js';
 import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
-import { exportBackup, readBackupFile } from '../backup.js';
+import { exportBackup, readBackupFile, autoList, restoreAuto, autoBackup } from '../backup.js';
 
 export function render(root, route) {
   if (route.name === 'settings') return settings(root);
@@ -136,6 +136,8 @@ function setup(root) {
     </div>
     <button class="btn btn-primary btn-block" id="su-go" style="margin-top:16px">يلا نبدأ</button>
     <button class="btn btn-ghost btn-block btn-sm" id="su-install" style="margin-top:10px">ثبّت التطبيق على موبايلك</button>
+    <button class="btn btn-ghost btn-block btn-sm" id="su-restore" style="margin-top:8px">عندك نسخة احتياطية؟ استعادتها</button>
+    <input type="file" id="su-file" accept=".json,application/json" class="hidden">
     <div class="small muted center" style="margin-top:12px">7 أيام تجربة مجانية · من غير بطاقة</div>
   `;
   let preset = s.preset;
@@ -146,6 +148,18 @@ function setup(root) {
     if (note) note.textContent = LABELS[preset === 'clothes' ? 'clothes' : 'restaurant'].typeNote + ' كل بياناتك بتفضل زي ما هي لو غيّرت النوع بعدين.';
   });
   root.querySelector('#su-install').onclick = () => go('/install');
+  const suFile = root.querySelector('#su-file');
+  root.querySelector('#su-restore').onclick = () => suFile.click();
+  suFile.onchange = async () => {
+    const f = suFile.files[0];
+    if (!f) return;
+    const r = await readBackupFile(f);
+    if (!r.ok) { toast(r.error, 'err'); return; }
+    replaceState(r.data);
+    setPref('onboarded', true);
+    toast('تم استرجاع البيانات والترخيص', 'ok');
+    go('/home'); refresh();
+  };
   root.querySelector('#su-go').onclick = () => {
     const name = root.querySelector('#su-name').value.trim();
     if (!name) { toast('اكتب اسم المحل', 'err'); return; }
@@ -400,6 +414,19 @@ function backup(root) {
       <input type="file" id="imp-file" accept=".json,application/json" class="hidden">
       <div class="hint" style="margin-top:12px">آخر تصدير: ${p.lastBackup ? fmtDate(p.lastBackup) : 'لسه مفيش'}</div>
     </div>
+    <div class="card pad" style="margin-top:12px">
+      <div class="row" style="gap:10px">
+        <div class="grow"><div class="li-title">نسخة تلقائية على الجهاز</div>
+          <div class="li-sub">${autoList().length ? 'آخر ' + autoList().length + ' نسخ محفوظة · أحدثها ' + fmtDate(autoList()[0].at) : 'لسه مفيش'}</div></div>
+        <button class="btn btn-sm btn-soft" id="autobak-now">اعمل دلوقتي</button>
+      </div>
+      ${autoList().length ? `<div class="stack" style="margin-top:10px">${autoList().map((a) => `<div class="row" style="gap:8px">
+        <span class="grow small">${fmtDate(a.at)} · ${fmtTime(a.at)}</span>
+        <button class="btn btn-sm btn-ghost" data-restore-auto="${a.at}">استعادة</button>
+      </div>`).join('')}</div>` : ''}
+      <div class="hint" style="margin-top:8px">التطبيق بيعمل نسخة لوحده كل يوم على الجهاز. لو غيّرت الموبايل، استعيد أحدث نسخة على الجهاز الجديد — الترخيص بيلف معاها.</div>
+    </div>
+
     <div class="card pad" style="margin-top:12px">
       <div class="li-title" style="margin-bottom:6px">ليه النسخة مهمة؟</div>
       <p class="small muted" style="line-height:1.8">البيانات محفوظة على الموبايل نفسه. لو غيّرت الجهاز أو مسحت المتصفح، النسخة الاحتياطية هي اللي بترجّع كل حاجة. صدّر نسخة كل أسبوع وابعت الملف لنفسك على واتساب.</p>

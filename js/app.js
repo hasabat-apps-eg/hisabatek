@@ -11,7 +11,7 @@ import { APP_VERSION } from './config.js';
 import { L } from './labels.js';
 import { hasPin, isUnlocked, verifyPin, unlock, lockNow, clearPin } from './applock.js';
 import { replaceState } from './store.js';
-import { exportBackup, readBackupFile } from './backup.js';
+import { exportBackup, readBackupFile, autoBackup } from './backup.js';
 import { bindRender, refresh } from './bus.js';
 import * as home from './screens/home.js';
 import * as sale from './screens/sale.js';
@@ -376,6 +376,7 @@ function boot() {
   maybeLock();
   checkRevoked().then((r) => { if (r.revoked) { revoked = true; maybeLock(); } });
   wireUpdates();
+  try { autoBackup(); } catch (e) { console.warn('autobak', e); }
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -23,7 +23,10 @@ function list(root) {
     <div class="page-head">
       <div><h1>${L().menu}</h1>
         <div class="sub">${prods.length} صنف · ${low.length} قرب يخلص</div></div>
-      <button class="btn btn-primary btn-sm" id="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>جديد</button>
+      <div class="row" style="gap:6px">
+        <button class="btn btn-soft btn-sm" id="bulk">لصق قائمة</button>
+        <button class="btn btn-primary btn-sm" id="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>جديد</button>
+      </div>
     </div>
     <div class="search" style="margin-bottom:12px">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -58,6 +61,7 @@ function list(root) {
   draw();
   root.querySelector('#pq').oninput = (e) => draw(e.target.value);
   root.querySelector('#add').onclick = () => go('/product/new');
+  root.querySelector('#bulk').onclick = () => bulkSheet(() => render(root, { name: 'products' }));
 }
 
 function editor(root, id) {
@@ -105,6 +109,7 @@ function editor(root, id) {
       <div class="chips">${COLORS.map((x) => `<button class="chip" data-color="${x}">${x}</button>`).join('')}</div>
     </div>` : ''}
 
+    ${isNew ? '' : '<button class="btn btn-ghost btn-block" id="dup" style="margin-top:12px">نسخ الصنف (نفس البيانات باسم جديد)</button>'}
     <button class="btn btn-primary btn-block" id="save" style="margin-top:16px">حفظ الصنف</button>
     <div style="height:20px"></div>
   `;
@@ -139,6 +144,18 @@ function editor(root, id) {
     root.querySelectorAll('[data-color]').forEach((b) => b.onclick = () => addV(b.dataset.color));
   }
 
+  const dupBtn = root.querySelector('#dup');
+  if (dupBtn) dupBtn.onclick = () => {
+    const name = root.querySelector('#f-name').value.trim();
+    const copy = addProduct({
+      name: (name || p.name) + ' (نسخة)', cat: root.querySelector('#f-cat') ? root.querySelector('#f-cat').value.trim() : p.cat,
+      unit: root.querySelector('#f-unit') ? root.querySelector('#f-unit').value : p.unit,
+      cost: num(root.querySelector('#f-cost').value), wholesale: num(root.querySelector('#f-wh') ? root.querySelector('#f-wh').value : p.wholesale),
+      price: num(root.querySelector('#f-price').value), barcode: '', stock: num(root.querySelector('#f-stock') ? root.querySelector('#f-stock').value : 0),
+      lowStock: num(root.querySelector('#f-low') ? root.querySelector('#f-low').value : p.lowStock), variants: (p.variants || []).map((x) => ({ ...x })),
+    });
+    toast('تم نسخ الصنف', 'ok'); go('/product/' + copy.id);
+  };
   root.querySelector('#save').onclick = () => {
     const data = {
       name: root.querySelector('#f-name').value.trim(),
@@ -165,4 +182,63 @@ function editor(root, id) {
       deleteProduct(id); go('/products');
     }
   };
+}
+
+/* ---------------- إضافة سريعة: لصق قائمة أو CSV ---------------- */
+function parseBulk(text) {
+  const rows = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const parts = line.split(/[\t,;،]+/).map((x) => x.trim());
+    if (!parts[0]) continue;
+    const nums = parts.slice(1).map((x) => Number(String(x).replace(/[^\d.\-]/g, '')));
+    // سطر عناوين (CSV) بيتشال: مفيش أرقام في السطر
+    if (nums.every((x) => !x) && rows.length === 0) continue;
+    const price = nums[0] || 0;
+    const cost = nums[1] || 0;
+    const stock = nums.length > 2 ? (nums[2] || 0) : 0;
+    rows.push({ name: parts[0], price, cost, stock });
+  }
+  return rows;
+}
+
+function bulkSheet(done) {
+  const sh = sheet({
+    title: 'لصق قائمة أصناف',
+    body: `<div class="hint" style="margin-bottom:8px">كل سطر: <b>الاسم، سعر البيع، التكلفة، المخزون</b> — تقدر تلصق من إكسل أو تختار ملف CSV.</div>
+      <textarea class="input" id="bk-text" rows="8" placeholder="كشري وسط، 35، 18، 40
+شاي، 12، 3، 100" style="height:150px;font-family:inherit"></textarea>
+      <div class="row" style="gap:8px;margin-top:10px">
+        <button class="btn btn-ghost btn-sm grow" id="bk-file">اختيار ملف CSV</button>
+        <input type="file" id="bk-input" accept=".csv,text/csv,text/plain" class="hidden">
+      </div>
+      <div class="small muted" id="bk-info" style="margin-top:8px">لسه مفيش أصناف</div>`,
+    foot: `<button class="btn btn-primary btn-block" id="bk-save">إضافة الأصناف</button>`,
+    onMount(el, close) {
+      const ta = el.querySelector('#bk-text');
+      const info = el.querySelector('#bk-info');
+      const refreshCount = () => {
+        const rows = parseBulk(ta.value);
+        info.textContent = rows.length ? `${rows.length} صنف جاهز للإضافة` : 'لسه مفيش أصناف';
+        return rows;
+      };
+      ta.oninput = refreshCount;
+      const file = el.querySelector('#bk-input');
+      el.querySelector('#bk-file').onclick = () => file.click();
+      file.onchange = () => {
+        const f = file.files[0]; if (!f) return;
+        const rd = new FileReader();
+        rd.onload = () => { ta.value = String(rd.result || ''); refreshCount(); };
+        rd.readAsText(f);
+      };
+      el.querySelector('#bk-save').onclick = () => {
+        const rows = refreshCount();
+        if (!rows.length) { toast('مفيش سطور صالحة', 'err'); return; }
+        for (const r of rows) addProduct({ name: r.name, price: r.price, cost: r.cost, stock: r.stock });
+        close(); toast(`تمت إضافة ${rows.length} صنف`, 'ok'); if (done) done();
+      };
+    },
+  });
+  return sh;
 }
