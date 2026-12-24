@@ -28,7 +28,17 @@ export const LICENSE_ENDPOINT = '';
 // ملف قائمة الأكواد الملغية (ثابت، من غير ما يتبعت أي بيانات عن العميل)
 export const LICENSE_LIST_URL = 'license/revoked.json';
 
+// ── إحصاء فتح التطبيق (اختياري) ──────────────────────────────
+// بيعدّ كام مرة اتفتح البرنامج، ومن أنهي بلد (البلد من توقيت الجهاز).
+// مفيش أي بيانات شخصية ولا بيانات عملاء ولا كوكيز: رقم عدّ بس.
+// عشان تقفله: خلي enabled: false — سطر واحد، ومش هيتبعت أي طلب خالص.
+// الأرقام بتتقرأ من صفحة stats.html (الشرح كامل في ANALYTICS.md)
+export const ANALYTICS = {
+  enabled: true,
+  namespace: 'hasabatek-eg-7k3q9m',
+};
+
 // ── الإصدار ──────────────────────────────────────────────────
 // لازم يطابق version.json في نفس الإصدار
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.5.2';
 export const VERSION_URL = 'version.json';

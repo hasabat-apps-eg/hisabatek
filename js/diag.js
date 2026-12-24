@@ -16,7 +16,7 @@ export function platform() {
 
 export function buildDate() { return prefs().buildDate || APP_VERSION_DATE; }
 
-const APP_VERSION_DATE = '2026-12-23';
+const APP_VERSION_DATE = '2026-12-24';
 
 export function storageKB() {
   try { return Math.round((JSON.stringify(localStorage).length / 1024) * 10) / 10; } catch { return 0; }

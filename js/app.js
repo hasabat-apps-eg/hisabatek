@@ -380,6 +380,8 @@ function boot() {
   checkRevoked().then((r) => { if (r.revoked) { revoked = true; maybeLock(); } });
   wireUpdates();
   try { autoBackup(); } catch (e) { console.warn('autobak', e); }
+  // إحصاء الفتح: بيتحمّل لوحده وبعد الإقلاع، ولو النت مقطوع أو الملف مش موجود مفيش أي أثر
+  setTimeout(() => { import('./analytics.js').then((m) => m.trackOpen()).catch(() => {}); }, 600);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
