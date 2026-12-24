@@ -16,6 +16,9 @@ export const OWNER_CONTACT_LABEL = 'خدمة العملاء';
 // سيب الفترة فاضية لحد ما تتحدد، والرقم هيظهر لوحده
 export const OWNER_PRICE = 750;
 export const OWNER_PRICE_PERIOD = 'مرة واحدة';
+// التاريخان شاملان، وبتوقيت القاهرة. لتقصير العرض أو إلغائه، غيّر تاريخ النهاية فقط.
+export const OWNER_OFFER_START = '2026-12-24';
+export const OWNER_OFFER_END = '2026-12-30';
 
 // ── التحقق الأونلاين من الترخيص (اختياري) ─────────────────────
 // سيبه فاضي = التطبيق بيقرأ ملف الإلغاء الثابت license/revoked.json من نفس الموقع.
@@ -27,5 +30,5 @@ export const LICENSE_LIST_URL = 'license/revoked.json';
 
 // ── الإصدار ──────────────────────────────────────────────────
 // لازم يطابق version.json في نفس الإصدار
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 export const VERSION_URL = 'version.json';
