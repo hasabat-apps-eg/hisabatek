@@ -91,10 +91,10 @@ function editor(root, id) {
           <div class="hint">بيتحدّث تلقائي من فواتير الشراء</div></div>
         <div class="field"><label>الباركود (اختياري)</label><input class="input" id="f-bar" value="${esc(v.barcode)}" placeholder="امسح أو اكتب"></div>
       </div>
-      <div class="inline2">
+      ${state().shop.trackStock === false ? "" : `<div class="inline2">
         <div class="field"><label>المخزون الحالي</label><input class="input" id="f-stock" inputmode="decimal" value="${v.stock}" placeholder="0"></div>
         <div class="field"><label>تنبيه عند</label><input class="input" id="f-low" inputmode="decimal" value="${v.lowStock}" placeholder="5"></div>
-      </div>
+      </div>`}
     </div>
 
     ${preset === 'clothes' ? `<div class="section-title"><span>المقاسات والألوان</span><span class="small muted">اختياري</span></div>

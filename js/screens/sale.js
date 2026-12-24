@@ -101,14 +101,14 @@ export function render(root) {
     </div>` : ''}
 
     ${shown.length ? `<div class="prod-grid">
-      ${shown.slice(0, 60).map((p) => {
+      ${shown.map((p) => {
         const pr = priceFor(p, wh);
         const low = n(p.stock) <= n(p.lowStock);
         return `<button class="prod" data-p="${p.id}">
           <span class="p-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
           <div class="p-name">${esc(p.name)}</div>
           <div class="p-foot"><span class="p-price">${money(pr, false)}</span>
-            <span class="p-stock ${low ? 'low' : ''}">${p.stock} ${esc(p.unit || '')}</span></div>
+            ${state().shop.trackStock === false ? '' : `<span class="p-stock ${low ? 'low' : ''}">${p.stock} ${esc(p.unit || '')}</span>`}</div>
         </button>`;
       }).join('')}
     </div>` : `<div class="card empty">
@@ -404,10 +404,11 @@ function openCheckout(root) {
 
 function doneSheet(sale, print) {
   const rem = r2(sale.total - sale.paid);
-  const last = prefs().printLayout === 'a4' ? 'a4' : '80';
-  const other = last === '80' ? 'a4' : '80';
+  const saved = prefs().printLayout;
+  const last = ['a4', '80', '58'].includes(saved) ? saved : '80';
+  const others = ['80', 'a4', '58'].filter((l) => l !== last);
   const auto = prefs().autoPrint === true;
-  const lbl = (l) => (l === '80' ? 'طباعة ٨٠ مم' : 'طباعة A4');
+  const lbl = (l) => (l === '80' ? 'طباعة ٨٠ مم' : l === '58' ? 'طباعة ٥٨ مم' : 'طباعة A4');
   const sh = sheet({
     title: 'تم حفظ الفاتورة',
     body: `<div class="center" style="padding:6px 0 2px">
@@ -423,7 +424,7 @@ function doneSheet(sale, print) {
         <svg viewBox="0 0 24 24" style="width:19px;height:19px"><path d="M7 9V4h10v5"/><path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7v-7Z"/></svg>
         ${lbl(last)}
       </button>
-      <button class="btn btn-ghost btn-block" data-pr="${other}">${lbl(other)}</button>
+      ${others.map((l) => `<button class="btn btn-ghost btn-block" data-pr="${l}">${lbl(l)}</button>`).join('')}
       <button class="btn btn-soft btn-block" data-share>مشاركة الفاتورة</button>
     </div>
     <label class="row" style="gap:8px;padding:12px 2px 0;font-size:13px;color:var(--ink2)">

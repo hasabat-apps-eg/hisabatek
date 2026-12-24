@@ -34,7 +34,7 @@ export function invoices(root) {
       <button data-f="month" class="${invFilter === 'month' ? 'on' : ''}">الشهر</button>
       <button data-f="all" class="${invFilter === 'all' ? 'on' : ''}">الكل</button>
     </div>
-    ${rows.length ? `<div class="card list">${rows.slice(0, 200).map((s) => `<div class="list-item" data-inv="${s.id}">
+    ${rows.length ? `<div class="card list">${rows.map((s) => `<div class="list-item" data-inv="${s.id}">
       <div class="avatar gray">#${s.no}</div>
       <div class="grow"><div class="li-title">${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}</div>
         <div class="li-sub">${relDay(s.at)} · ${fmtTime(s.at)} · ${s.items.length} صنف${s.table ? ' · طاولة ' + esc(s.table) : ''}${s.empName ? ' · ' + esc(s.empName) : ''}${s.otype === 'delivery' ? ' · دليفري' : (s.otype === 'dine' ? ' · صالة' : '')}</div></div>
@@ -72,6 +72,7 @@ function preview(root, id) {
     <div class="seg" id="lay" style="margin-bottom:12px">
       <button data-l="a4" class="${layout === 'a4' ? 'on' : ''}">A4</button>
       <button data-l="80" class="${layout === '80' ? 'on' : ''}">إيصال 80 مم</button>
+      <button data-l="58" class="${layout === '58' ? 'on' : ''}">إيصال 58 مم</button>
     </div>
     <div class="preview-wrap" id="pv">${invoiceHTML(s, layout)}</div>
     <div class="card pad" style="margin-top:12px">
@@ -82,6 +83,7 @@ function preview(root, id) {
     <div class="grid2" style="margin-top:12px">
       <button class="btn btn-primary" id="pa4">طباعة A4</button>
       <button class="btn btn-ghost" id="p80">طباعة 80 مم</button>
+      <button class="btn btn-ghost" id="p58">طباعة 58 مم</button>
     </div>
     <button class="btn btn-soft btn-block" id="share" style="margin-top:8px">مشاركة نص الفاتورة</button>
     <div style="height:18px"></div>
@@ -101,6 +103,7 @@ function preview(root, id) {
   root.querySelectorAll('#lay button').forEach((b) => b.onclick = () => { layout = b.dataset.l; preview(root, id); });
   root.querySelector('#pa4').onclick = () => printInvoice(s, 'a4');
   root.querySelector('#p80').onclick = () => printInvoice(s, '80');
+  const p58 = root.querySelector('#p58'); if (p58) p58.onclick = () => printInvoice(s, '58');
   root.querySelector('#share').onclick = () => shareInvoice(s);
   root.querySelector('#del').onclick = async () => {
     if (!await confirmBox({ title: 'حذف الفاتورة؟', text: 'هيتم إرجاع الكميات للمخزون وإلغاء تأثيرها على الحسابات.', ok: 'حذف', danger: true })) return;
@@ -249,7 +252,7 @@ export function expenses(root, route) {
   root.innerHTML = `
     <div class="page-head"><div><h1>المصاريف</h1><div class="sub">اليوم ${money(todaySum)} · الشهر ${money(monthSum)}</div></div>
       <button class="btn btn-primary btn-sm" id="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>مصروف</button></div>
-    ${list.length ? `<div class="card list">${list.slice(0, 200).map((e) => `<div class="list-item">
+    ${list.length ? `<div class="card list">${list.map((e) => `<div class="list-item">
       <div class="avatar gold"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 3v18M7 8l5-5 5 5"/></svg></div>
       <div class="grow"><div class="li-title">${esc(e.cat || 'مصروف')}</div><div class="li-sub">${relDay(e.at)}${e.note ? ' · ' + esc(e.note) : ''}</div></div>
       <div class="li-end"><div class="amount neg">${money(e.amount, false)}</div></div>

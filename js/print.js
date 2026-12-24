@@ -29,8 +29,8 @@ export function invoiceHTML(sale, layout = 'a4') {
   const payLbl = sale.method === 'credit' ? 'آجل' : (sale.method === 'cod' ? 'دفع عند الاستلام' : 'نقدي');
   const remaining = Number(sale.total) - Number(sale.paid || 0);
 
-  if (layout === '80') {
-    return `<div class="inv inv-80" dir="rtl">
+  if (layout === '80' || layout === '58') {
+    return `<div class="inv inv-${layout}" dir="rtl">
       <div class="head">
         ${sh.logo ? `<img class="inv-logo" src="${sh.logo}" alt="" style="max-height:38px;margin:0 auto 3px">` : ''}
         <div class="shop-name">${esc(sh.name)}</div>
@@ -155,7 +155,9 @@ export function printInvoice(sale, layout = 'a4') {
   if (!st) { st = document.createElement('style'); st.id = 'page-rule'; document.head.appendChild(st); }
   st.textContent = layout === '80'
     ? '@page{size:80mm 297mm;margin:0}'
-    : '@page{size:A4;margin:0}';
+    : layout === '58'
+      ? '@page{size:58mm 297mm;margin:0}'
+      : '@page{size:A4;margin:0}';
   root.innerHTML = invoiceHTML(sale, layout);
   document.body.classList.add('printing');
   const cleanup = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };

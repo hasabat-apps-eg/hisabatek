@@ -11,6 +11,7 @@ import { APP_VERSION } from './config.js';
 import { L } from './labels.js';
 import { hasPin, isUnlocked, verifyPin, unlock, lockNow, clearPin } from './applock.js';
 import { replaceState } from './store.js';
+import { exportBackup, readBackupFile } from './backup.js';
 import { bindRender, refresh } from './bus.js';
 import * as home from './screens/home.js';
 import * as sale from './screens/sale.js';
@@ -128,6 +129,17 @@ function renderLock(kind) {
         <button class="btn btn-soft btn-sm" id="lk-copy" style="margin-top:8px">نسخ الكود</button>
       </div>
       <button class="btn btn-primary btn-block" id="lk-retry">إعادة المحاولة</button>
+
+      <div class="card pad" style="text-align:right;margin-top:14px">
+        <div class="li-title">بياناتك لسه على الجهاز</div>
+        <div class="small muted" style="line-height:1.7;margin-top:4px">التجربة خلصت بس مفيش حاجة اتأثرت: كل الأصناف والفواتير والعملاء موجودين. تقدر تصدّر نسخة احتياطية أو تشوف فواتيرك في أي وقت من غير تنشيط.</div>
+        <div class="row" style="gap:8px;margin-top:10px">
+          <button class="btn btn-soft btn-sm grow" id="lk-export">تصدير نسخة احتياطية</button>
+          <button class="btn btn-ghost btn-sm grow" id="lk-restore">استعادة نسخة</button>
+        </div>
+        <button class="btn btn-ghost btn-block btn-sm" id="lk-invoices" style="margin-top:8px">عرض فواتيري (قراءة فقط)</button>
+        <input type="file" id="lk-file" accept=".json,application/json" class="hidden">
+      </div>
       <p class="small" style="margin-top:14px">بياناتك محفوظة على جهازك ومش هتتأثر.</p>`
     : `<img class="lock-mark" src="icons/icon-192.png" alt="" width="74" height="74">
       <h2>انتهت فترة التجربة</h2>
@@ -143,6 +155,17 @@ function renderLock(kind) {
         <input class="input" id="lk-code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" style="text-align:center;letter-spacing:1px;font-weight:700">
       </div>
       <button class="btn btn-primary btn-block" id="lk-go">تنشيط النسخة</button>
+
+      <div class="card pad" style="text-align:right;margin-top:14px">
+        <div class="li-title">بياناتك لسه على الجهاز</div>
+        <div class="small muted" style="line-height:1.7;margin-top:4px">التجربة خلصت بس مفيش حاجة اتأثرت: كل الأصناف والفواتير والعملاء موجودين. تقدر تصدّر نسخة احتياطية أو تشوف فواتيرك في أي وقت من غير تنشيط.</div>
+        <div class="row" style="gap:8px;margin-top:10px">
+          <button class="btn btn-soft btn-sm grow" id="lk-export">تصدير نسخة احتياطية</button>
+          <button class="btn btn-ghost btn-sm grow" id="lk-restore">استعادة نسخة</button>
+        </div>
+        <button class="btn btn-ghost btn-block btn-sm" id="lk-invoices" style="margin-top:8px">عرض فواتيري (قراءة فقط)</button>
+        <input type="file" id="lk-file" accept=".json,application/json" class="hidden">
+      </div>
       <p class="small" style="margin-top:14px">بياناتك محفوظة على جهازك ومش هتتأثر.</p>`;
 
   const el = h(`<div class="lock" id="lock"><div class="lock-inner">${inner}</div></div>`);
@@ -153,6 +176,7 @@ function renderLock(kind) {
     catch { toast('كود الجهاز: ' + state().license.deviceId); }
   };
   if (kind === 'revoked') {
+    bindDataEscape(el);
     el.querySelector('#lk-retry').onclick = async () => {
       const r = await checkRevoked({ force: true });
       if (!r.revoked) { revoked = false; el.remove(); document.body.classList.remove('locked'); renderHeader(); render(); toast('النسخة شغالة', 'ok'); }
@@ -161,6 +185,7 @@ function renderLock(kind) {
     return;
   }
   bindPayBox(el);
+  bindDataEscape(el);
   el.querySelector('#lk-go').onclick = async () => {
     const res = await activate(el.querySelector('#lk-code').value);
     if (!res.ok) { toast(res.error || 'كود غير صحيح', 'err'); return; }
@@ -196,6 +221,48 @@ function wireUpdates() {
       },
     });
   });
+}
+
+/* ---------------- مخارج البيانات وقت القفل ---------------- */
+function bindDataEscape(el) {
+  const exp = el.querySelector('#lk-export');
+  const res = el.querySelector('#lk-restore');
+  const inv = el.querySelector('#lk-invoices');
+  const file = el.querySelector('#lk-file');
+  if (exp) exp.onclick = async () => {
+    const r = await exportBackup(true);
+    toast(r.shared ? 'تم مشاركة النسخة' : 'تم تصدير النسخة', 'ok');
+  };
+  if (res) res.onclick = () => file.click();
+  if (file) file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const r = await readBackupFile(f);
+    if (!r.ok) { toast(r.error, 'err'); return; }
+    replaceState(r.data);
+    toast('تم استرجاع النسخة', 'ok');
+    maybeLock(); renderHeader(); render();
+  };
+  if (inv) inv.onclick = () => showReadonlyInvoices();
+}
+
+function showReadonlyInvoices() {
+  const sales = [...state().sales].sort((a, b) => new Date(b.at) - new Date(a.at));
+  const total = sales.reduce((t, s) => t + Number(s.total || 0), 0);
+  const el = h(`<div class="lock" id="ro-invoices" style="z-index:80;background:var(--paper)">
+    <div style="max-width:560px;margin:0 auto">
+      <div class="page-head"><div><h1>فواتيري</h1><div class="sub">${sales.length} فاتورة · إجمالي ${total.toFixed(2)} ج.م · قراءة فقط</div></div></div>
+      ${sales.length ? `<div class="card list">${sales.slice(0, 300).map((s) => `<div class="list-item">
+        <div class="avatar gray">#${s.no}</div>
+        <div class="grow"><div class="li-title">${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}</div>
+          <div class="li-sub">${new Date(s.at).toLocaleDateString('ar-EG')} · ${s.items ? s.items.length : 0} صنف</div></div>
+        <div class="li-end"><div class="amount">${Number(s.total || 0).toFixed(2)}</div></div>
+      </div>`).join('')}</div>` : '<div class="card empty">مفيش فواتير</div>'}
+      <button class="btn btn-primary btn-block" id="ro-close" style="margin:16px 0">رجوع</button>
+    </div>
+  </div>`);
+  document.body.appendChild(el);
+  el.querySelector('#ro-close').onclick = () => el.remove();
 }
 
 /* ---------------- تثبيت التطبيق ---------------- */

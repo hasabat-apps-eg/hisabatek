@@ -12,6 +12,7 @@ import { APP_VERSION } from '../config.js';
 import { checkUpdate } from '../update.js';
 import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
+import { exportBackup, readBackupFile } from '../backup.js';
 
 export function render(root, route) {
   if (route.name === 'settings') return settings(root);
@@ -47,7 +48,7 @@ function row(icon, title, sub, action, attr = '') {
 function hub(root) {
   const s = state().shop;
   const st = licenseStatus();
-  const lic = st.mode === 'active' ? `مفعّل حتى ${fmtDate(st.until)}` : st.mode === 'trial' ? `تجربة مجانية · باقي ${st.daysLeft} يوم` : 'التجربة انتهت';
+  const lic = st.mode === 'active' ? (st.daysLeft > 7000 ? 'مفعّل — مدى الحياة' : `مفعّل حتى ${fmtDate(st.until)}`) : st.mode === 'trial' ? `تجربة مجانية · باقي ${st.daysLeft} يوم` : 'التجربة انتهت';
   root.innerHTML = `
     <div class="page-head"><div><h1>المزيد</h1><div class="sub">${L().business}</div></div></div>
 
@@ -184,6 +185,10 @@ function settings(root) {
         <div class="field"><label>حد تنبيه المخزون</label><input class="input" id="st-low" inputmode="numeric" value="${s.lowStock}"></div>
         <div class="field"><label>رصيد افتتاحي</label><input class="input" id="st-cash" inputmode="decimal" value="${s.openingCash || 0}"></div>
       </div>
+      <label class="row" style="gap:10px;padding:6px 0 12px;font-size:14px">
+        <input type="checkbox" id="st-track" style="width:20px;height:20px" ${s.trackStock === false ? '' : 'checked'}>
+        <span class="grow">بتتبع مخزون؟ <span class="small muted">(اقفلها لو مش بتعد الأطباق/القطع — مش هتلاقي تنبيهات مخزون)</span></span>
+      </label>
       <div class="field"><label>نوع النشاط</label>
         <div class="seg" id="st-preset">
           <button data-p="restaurant" class="${s.preset === 'clothes' ? '' : 'on'}">مطعم</button>
@@ -314,6 +319,7 @@ function settings(root) {
     s.lowStock = num(root.querySelector('#st-low').value) || 5;
     s.openingCash = num(root.querySelector('#st-cash').value);
     s.preset = preset;
+    s.trackStock = root.querySelector('#st-track').checked;
     save(); toast('تم الحفظ', 'ok'); go('/more');
   };
   root.querySelector('#st-reset').onclick = async () => {
@@ -336,7 +342,7 @@ function license(root) {
 
     <div class="card pad" style="background:linear-gradient(150deg,#1E4373,#0F2544);color:#fff;border:0">
       <div class="small" style="opacity:.82">${st.mode === 'active' ? 'النسخة مفعّلة' : st.mode === 'trial' ? 'تجربة مجانية' : 'التجربة انتهت'}</div>
-      <div style="font-size:24px;font-weight:700;margin-top:2px">${st.mode === 'active' ? 'مفعّل حتى ' + until : st.mode === 'trial' ? 'باقي ' + st.daysLeft + ' يوم' : 'محتاج تنشيط'}</div>
+      <div style="font-size:24px;font-weight:700;margin-top:2px">${st.mode === 'active' ? (st.daysLeft > 7000 ? 'مفعّل — مدى الحياة' : 'مفعّل حتى ' + until) : st.mode === 'trial' ? 'باقي ' + st.daysLeft + ' يوم' : 'محتاج تنشيط'}</div>
       <div class="small" style="opacity:.82;margin-top:4px">${st.mode === 'active' ? 'شكراً لثقتك' : `التجربة ${TRIAL_DAYS} أيام من أول تشغيل`}</div>
     </div>
 
@@ -401,24 +407,8 @@ function backup(root) {
   `;
   root.querySelector('#bk').onclick = () => go('/more');
   const doExport = async (share) => {
-    const data = JSON.stringify({ app: 'hisabatek', version: 1, exportedAt: new Date().toISOString(), data: state() }, null, 1);
-    const shop = String(state().shop.name || 'hisabatek').replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 30);
-    const name = `hisabatek-${shop}-${new Date().toISOString().slice(0, 10)}.json`;
-    if (share && navigator.canShare && window.File) {
-      try {
-        const file = new File([data], name, { type: 'application/json' });
-        if (navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: 'نسخة احتياطية — حساباتك' });
-          setPref('lastBackup', new Date().toISOString());
-          toast('تم مشاركة النسخة', 'ok');
-          refresh();
-          return;
-        }
-      } catch (e) { /* المستخدم قفل المشاركة */ }
-    }
-    download(name, data);
-    setPref('lastBackup', new Date().toISOString());
-    toast('تم تصدير النسخة', 'ok');
+    const r = await exportBackup(share);
+    toast(r.shared ? 'تم مشاركة النسخة' : 'تم تصدير النسخة', 'ok');
     refresh();
   };
   root.querySelector('#exp-now').onclick = () => doExport(true);

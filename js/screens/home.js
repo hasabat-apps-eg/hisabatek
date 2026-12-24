@@ -41,7 +41,7 @@ export function render(root) {
   const rec = receivables();
   const pay = payables();
   const top = topProducts(startOfMonth(), new Date(), 5);
-  const low = lowStockList().slice(0, 4);
+  const low = s.trackStock === false ? [] : lowStockList().slice(0, 4);
   const recent = allSalesSorted().slice(0, 4);
   const maxTop = top.length ? Math.max(...top.map((x) => x.total)) : 1;
   const preset = s.preset;

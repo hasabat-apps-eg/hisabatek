@@ -5,8 +5,8 @@
 ## طريقة الاستخدام
 
 ```bash
-# ترخيص سنة للجهاز اللي كودّه ABCD-1234
-node tools/gen-activation.mjs --device ABCD-1234 --days 365
+# ترخيص مدى الحياة للجهاز اللي كودّه ABCD-1234
+node tools/gen-activation.mjs --device ABCD-1234
 
 # ترخيص لتاريخ محدد
 node tools/gen-activation.mjs --device ABCD-1234 --expiry 2027-12-31
@@ -26,9 +26,9 @@ node tools/gen-activation.mjs --verify 07G3-MF84-7W0G-YRJK-N7X8 --device ABCD-12
 2. يبعتهولك على واتساب/تيليجرام مع إيصال تحويل إنستاباي.
 3. تشغّل السكربت:
    ```bash
-   node tools/gen-activation.mjs --device ABCD-1234 --days 365
+   node tools/gen-activation.mjs --device ABCD-1234
    ```
-4. تبعتله الكود، هو يحطه في خانة «كود التنشيط» ويضغط تنشيط. خلاص — النسخة مفتوحة للسنة.
+4. تبعتله الكود، هو يحطه في خانة «كود التنشيط» ويضغط تنشيط. خلاص — النسخة مفتوحة مدى الحياة.
 
 ## صيغة الكود
 

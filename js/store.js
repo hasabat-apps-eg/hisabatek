@@ -13,7 +13,7 @@ export function freshState() {
     createdAt: new Date().toISOString(),
     shop: {
       name: '', phone: '', address: '', taxNo: '', logo: '',
-      preset: 'restaurant', thanks: 'شكراً لتعاملكم معنا', lowStock: 5, openingCash: 0,
+      preset: 'restaurant', thanks: 'شكراً لتعاملكم معنا', lowStock: 5, openingCash: 0, trackStock: true,
     },
     products: [], customers: [], suppliers: [], employees: [],
     sales: [], purchases: [], payments: [], expenses: [], orders: [], remittances: [],

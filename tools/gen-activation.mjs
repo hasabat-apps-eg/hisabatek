@@ -6,7 +6,7 @@
  * الكود بيتحقق منه التطبيق أوفلاين، من غير أي سيرفر.
  *
  * الاستخدام:
- *   node tools/gen-activation.mjs --device ABCD-1234 --days 365
+ *   node tools/gen-activation.mjs --device ABCD-1234            # مدى الحياة
  *   node tools/gen-activation.mjs --device ABCD-1234 --expiry 2027-12-31
  *   node tools/gen-activation.mjs --verify HSB1-XXXX-... --device ABCD-1234
  *
@@ -90,14 +90,14 @@ if (isMain) {
 حساباتك — مولّد أكواد التنشيط
 
   --device <كود الجهاز>   كود الجهاز اللي بيظهر في شاشة الترخيص (مثال: ABCD-1234)
-  --days <رقم>            مدة الترخيص بالأيام من النهاردة (مثال: 365)
+  --days <رقم>            مدة الترخيص بالأيام (الافتراضي 36500 = مدى الحياة)
   --expiry <YYYY-MM-DD>   أو تاريخ انتهاء محدد
   --tier <رقم>            نوع الاشتراك (1 سنوي، 2 سنتين، 3 دائم) — اختياري
   --secret <نص>           سر التوقيع (أو متغير البيئة HISABATEK_SECRET)
   --verify <كود>          للتحقق من كود بدل التوليد
 
 أمثلة:
-  node tools/gen-activation.mjs --device ABCD-1234 --days 365
+  node tools/gen-activation.mjs --device ABCD-1234            # مدى الحياة
   node tools/gen-activation.mjs --device ABCD-1234 --expiry 2027-12-31
   node tools/gen-activation.mjs --verify HSB1-XXXX-XXXX-XXXX-XXXX-XXXX --device ABCD-1234
 `);
@@ -115,7 +115,7 @@ if (isMain) {
   }
 
   if (!device) { console.error('لازم تحدد --device'); process.exit(1); }
-  const days = Number(get('days', 365));
+  const days = Number(get('days', 36500));
   const expiry = get('expiry') ? new Date(get('expiry') + 'T23:59:59') : new Date(Date.now() + days * 86400000);
   const code = makeCode({ deviceId: device, expiry, tier, secret });
   console.log('');
