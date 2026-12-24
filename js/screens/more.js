@@ -1,6 +1,6 @@
 // المزيد: الإعدادات، الترخيص، النسخ الاحتياطي، التهيئة
-import { esc, money, n, num, toast, sheet, confirmBox, copyText, download, fmtDate, fmtTime, daysBetween } from '../util.js';
-import { state, save, replaceState, freshState, prefs, setPref, cashInHand, receivables, payables, addEmployee, updateEmployee } from '../store.js';
+import { esc, money, n, num, toast, sheet, confirmBox, copyText, download, fmtDate, fmtTime, r2, daysBetween } from '../util.js';
+import { state, save, replaceState, freshState, prefs, setPref, cashInHand, receivables, payables, addEmployee, updateEmployee, dayClosePreview, saveDayClose } from '../store.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { licenseStatus, activate, prettyCode, TRIAL_DAYS, ensureLicense } from '../license.js';
@@ -20,6 +20,7 @@ export function render(root, route) {
   if (route.name === 'backup') return backup(root);
   if (route.name === 'setup') return setup(root);
   if (route.name === 'install') return installScreen(root);
+  if (route.name === 'close') return dayClose(root);
   return hub(root);
 }
 
@@ -66,6 +67,7 @@ function hub(root) {
       ${row(I.inv, 'الفواتير', 'كل فواتير البيع والطباعة', '', 'data-go="/invoices"')}
       ${row(I.cart, 'المشتريات', 'شراء بضاعة وتحديث التكلفة', '', 'data-go="/purchases"')}
       ${row(I.up, 'المصاريف', 'إيجار، كهرباء، مرتبات', '', 'data-go="/expenses"')}
+      ${row(I.inv, 'تقفيل اليوم', 'المتوقع في الدرج مقابل اللي عدّيته', '', 'data-go="/close"')}
       ${row(I.truck, 'الأوردرات والشحن', 'طلبات العملاء والمندوبين', '', 'data-go="/orders"')}
     </div>
 
@@ -559,4 +561,60 @@ function pinSheet(root) {
       };
     },
   });
+}
+
+/* ---------------- تقفيل اليوم ---------------- */
+function dayClose(root) {
+  const p = dayClosePreview();
+  const hist = [...state().dayCloses].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 20);
+  root.innerHTML = `
+    <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>تقفيل اليوم</h1>
+      <div class="sub">${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div></div>
+
+    <div class="card pad">
+      <div class="totrow"><span>كاش المبيعات</span><span class="amount">${money(p.cashSales)}</span></div>
+      <div class="totrow"><span>تحصيل آجل من العملاء</span><span class="amount">${money(p.creditPaid + p.collections)}</span></div>
+      <div class="totrow"><span>تحصيل من المندوبين</span><span class="amount">${money(p.remit)}</span></div>
+      <div class="totrow"><span>مشتريات مدفوعة</span><span class="amount">− ${money(p.purchasesPaid)}</span></div>
+      <div class="totrow"><span>دفعات للموردين</span><span class="amount">− ${money(p.supplierPaid)}</span></div>
+      <div class="totrow"><span>مصاريف</span><span class="amount">− ${money(p.expenses)}</span></div>
+      <div class="totrow big"><span>المتوقع في الدرج</span><span class="amount">${money(p.expected)}</span></div>
+      <div class="hint" style="margin-top:6px">المتوقع = كل الكاش اللي المفروض يكون في الدرج دلوقتي (فيه الرصيد الافتتاحي).</div>
+    </div>
+
+    <div class="card pad" style="margin-top:12px">
+      <div class="field"><label>اللي عدّيته في الدرج</label>
+        <input class="input" id="dc-counted" inputmode="decimal" placeholder="0" style="font-size:20px;font-weight:700;text-align:center"></div>
+      <div class="totrow" id="dc-diff-row" style="display:none"><span>الفرق</span><span class="amount" id="dc-diff">0</span></div>
+      <div class="field" style="margin-top:10px"><label>ملاحظة (اختياري)</label><input class="input" id="dc-note" placeholder="مثال: فكة ناقصة"></div>
+      <button class="btn btn-primary btn-block" id="dc-save" style="margin-top:8px">حفظ التقفيل</button>
+    </div>
+
+    ${hist.length ? `<div class="section-title"><span>تقفيلات سابقة</span></div>
+      <div class="card list">${hist.map((h) => `<div class="list-item">
+        <div class="avatar ${h.diff === 0 ? 'gray' : (h.diff > 0 ? 'gold' : '')}">${h.diff === 0 ? '✓' : (h.diff > 0 ? '+' : '−')}</div>
+        <div class="grow"><div class="li-title">${fmtDate(h.at)} · ${fmtTime(h.at)}</div>
+          <div class="li-sub">متوقع ${money(h.expected, false)} · عدّيت ${money(h.counted, false)}</div></div>
+        <div class="li-end"><div class="amount ${h.diff < 0 ? 'neg' : ''}">${h.diff > 0 ? '+' : ''}${money(h.diff, false)}</div></div>
+      </div>`).join('')}</div>` : ''}
+    <div style="height:20px"></div>
+  `;
+  root.querySelector('#bk').onclick = () => go('/more');
+  const counted = root.querySelector('#dc-counted');
+  const diffRow = root.querySelector('#dc-diff-row');
+  const diffEl = root.querySelector('#dc-diff');
+  counted.oninput = () => {
+    const v = num(counted.value);
+    if (!counted.value) { diffRow.style.display = 'none'; return; }
+    const d = r2(v - p.expected);
+    diffRow.style.display = '';
+    diffEl.textContent = money(d);
+    diffEl.style.color = d === 0 ? 'var(--ok)' : (d > 0 ? 'var(--gold)' : 'var(--danger)');
+  };
+  root.querySelector('#dc-save').onclick = () => {
+    if (!counted.value) { toast('اكتب المبلغ اللي عدّيته', 'err'); return; }
+    const rec = saveDayClose({ counted: num(counted.value), note: root.querySelector('#dc-note').value.trim() });
+    toast(rec.diff === 0 ? 'الدرج مظبوط ✓' : `الفرق ${money(rec.diff)}`, rec.diff === 0 ? 'ok' : 'err');
+    dayClose(root);
+  };
 }

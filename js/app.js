@@ -24,14 +24,14 @@ import * as orders from './screens/orders.js';
 const SCREENS = {
   home, sale, products, product: products,
   people, customer: people, supplier: people,
-  more, settings: more, setup: more, license: more, backup: more, install: more,
+  more, settings: more, setup: more, license: more, backup: more, install: more, close: more,
   purchases: ops, expenses: ops, invoices: ops, invoice: ops,
   orders, order: orders,
 };
 const TABS = {
   home: 'home', sale: 'sale', products: 'products', product: 'products',
   people: 'people', customer: 'people', supplier: 'people',
-  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', install: 'more', setup: '', orders: 'more', order: 'more',
+  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', install: 'more', setup: '', orders: 'more', order: 'more', close: 'more',
 };
 
 let deferredInstall = null;

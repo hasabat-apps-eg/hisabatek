@@ -1,6 +1,6 @@
 // الفواتير والمشتريات والمصاريف
 import { esc, money, n, r2, num, toast, sheet, confirmBox, fmtDate, fmtTime, relDay, dayKey, startOfDay, startOfMonth } from '../util.js';
-import { state, allSalesSorted, createPurchase, addExpense, supplier, supplierBalance, addSupplier, product, priceFor, save } from '../store.js';
+import { state, allSalesSorted, createPurchase, addExpense, supplier, supplierBalance, addSupplier, product, priceFor, save, returnFromSale } from '../store.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { invoiceHTML, printInvoice, shareInvoice } from '../print.js';
@@ -86,6 +86,7 @@ function preview(root, id) {
       <button class="btn btn-ghost" id="p58">طباعة 58 مم</button>
     </div>
     <button class="btn btn-soft btn-block" id="share" style="margin-top:8px">مشاركة نص الفاتورة</button>
+    <button class="btn btn-ghost btn-block" id="ret" style="margin-top:8px">مرتجع / استبدال</button>
     <div style="height:18px"></div>
   `;
   const fitPreview = () => {
@@ -105,6 +106,8 @@ function preview(root, id) {
   root.querySelector('#p80').onclick = () => printInvoice(s, '80');
   const p58 = root.querySelector('#p58'); if (p58) p58.onclick = () => printInvoice(s, '58');
   root.querySelector('#share').onclick = () => shareInvoice(s);
+  const retBtn = root.querySelector('#ret');
+  if (retBtn) retBtn.onclick = () => returnSheet(s, () => { refresh(); go('/invoices'); });
   root.querySelector('#del').onclick = async () => {
     if (!await confirmBox({ title: 'حذف الفاتورة؟', text: 'هيتم إرجاع الكميات للمخزون وإلغاء تأثيرها على الحسابات.', ok: 'حذف', danger: true })) return;
     for (const it of s.items) { const p = product(it.pid); if (p) p.stock = r2(n(p.stock) + n(it.qty)); }
@@ -281,6 +284,29 @@ function expenseSheet() {
         if (amt <= 0) { toast('اكتب مبلغ صحيح', 'err'); return; }
         addExpense({ cat, amount: amt, note: el.querySelector('#ex-note').value.trim() });
         close(); refresh(); toast('تم تسجيل المصروف', 'ok');
+      };
+    },
+  });
+}
+
+function returnSheet(sale, done) {
+  sheet({
+    title: `مرتجع من فاتورة #${sale.no}`,
+    body: `<div class="small muted" style="margin-bottom:10px">حدد الكميات اللي رجعت. الكمية هترجع للمخزون، والفاتورة هتتعدّل، والفلوس هتتخصم من الدرج.</div>
+      ${sale.items.map((it, i) => `<div class="row" style="gap:10px;padding:6px 0">
+        <div class="grow"><div class="li-title">${esc(it.name)}</div><div class="li-sub">${it.qty} × ${money(it.price, false)}</div></div>
+        <input class="input" data-rq="${i}" inputmode="decimal" placeholder="0" style="max-width:80px;text-align:center">
+      </div>`).join('')}
+      <div class="hint" style="margin-top:8px">للاستبدال: سجّل المرتجع هنا، وبعدها اعمل فاتورة جديدة بالصنف البديل.</div>`,
+    foot: `<button class="btn btn-primary btn-block" id="ret-save">تسجيل المرتجع</button>`,
+    onMount(el, close) {
+      el.querySelector('#ret-save').onclick = () => {
+        const qtys = [...el.querySelectorAll('[data-rq]')].map((i) => num(i.value));
+        const r = returnFromSale(sale.id, qtys);
+        if (!r.ok) { toast(r.error, 'err'); return; }
+        close();
+        toast(r.removed ? 'اتشالت الفاتورة ورجعت للمخزون' : `مرتجع ${money(r.refund)}`, 'ok');
+        if (done) done();
       };
     },
   });

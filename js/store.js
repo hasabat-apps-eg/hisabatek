@@ -16,7 +16,7 @@ export function freshState() {
       preset: 'restaurant', thanks: 'شكراً لتعاملكم معنا', lowStock: 5, openingCash: 0, trackStock: true,
     },
     products: [], customers: [], suppliers: [], employees: [],
-    sales: [], purchases: [], payments: [], expenses: [], orders: [], remittances: [],
+    sales: [], purchases: [], payments: [], expenses: [], orders: [], remittances: [], dayCloses: [], refunds: [],
     counters: { sale: 1, purchase: 1, order: 1 },
     license: { deviceId: '', trialStart: null, activatedUntil: null, code: '' },
   };
@@ -28,7 +28,7 @@ function migrate(data) {
   d.shop = Object.assign({}, base.shop, data && data.shop);
   d.counters = Object.assign({}, base.counters, data && data.counters);
   d.license = Object.assign({}, base.license, data && data.license);
-  ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances'].forEach((k) => {
+  ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances', 'dayCloses', 'refunds'].forEach((k) => {
     if (!Array.isArray(d[k])) d[k] = [];
   });
   d.v = 1;
@@ -145,6 +145,7 @@ export function cashInHand() {
   let cash = n(S.shop.openingCash);
   for (const s of S.sales) { if (s.method !== 'cod') cash += n(s.paid); }
   for (const r of S.remittances) cash += n(r.amount);
+  for (const r of (S.refunds || [])) cash -= n(r.amount);
   for (const p of S.payments) if (p.party === 'c') cash += n(p.amount);
   for (const p of S.purchases) cash -= n(p.paid);
   for (const p of S.payments) if (p.party === 's') cash -= n(p.amount);
@@ -446,4 +447,66 @@ export function partialReturn(id, qtys) {
   if (!o.items.length) { o.status = 'returned'; }
   save();
   return o;
+}
+
+/* ---------------- تقفيل اليوم ---------------- */
+export function dayClosePreview() {
+  const from = startOfDay(), to = new Date();
+  const sales = salesIn(from, to);
+  const cashSales = r2(sales.filter((s) => s.method === 'cash').reduce((t, s) => t + n(s.paid), 0));
+  const creditPaid = r2(sales.filter((s) => s.method === 'credit').reduce((t, s) => t + n(s.paid), 0));
+  const collections = r2(S.payments.filter((p) => p.party === 'c' && inRange(p.at, from, to)).reduce((t, p) => t + n(p.amount), 0));
+  const remit = r2(S.remittances.filter((r) => inRange(r.at, from, to)).reduce((t, r) => t + n(r.amount), 0));
+  const purchasesPaid = r2(S.purchases.filter((p) => inRange(p.at, from, to)).reduce((t, p) => t + n(p.paid), 0));
+  const supplierPaid = r2(S.payments.filter((p) => p.party === 's' && inRange(p.at, from, to)).reduce((t, p) => t + n(p.amount), 0));
+  const expenses = r2(S.expenses.filter((e) => inRange(e.at, from, to)).reduce((t, e) => t + n(e.amount), 0));
+  return {
+    expected: cashInHand(),
+    cashSales, creditPaid, collections, remit, purchasesPaid, supplierPaid, expenses,
+    invoices: sales.length,
+    salesTotal: r2(sales.reduce((t, s) => t + n(s.total), 0)),
+  };
+}
+
+export function saveDayClose({ counted, note = '', employee = '' }) {
+  const p = dayClosePreview();
+  const rec = {
+    id: uid('dc_'), at: new Date().toISOString(), expected: p.expected,
+    counted: r2(counted), diff: r2(n(counted) - p.expected), note, employee,
+  };
+  S.dayCloses.push(rec);
+  save();
+  return rec;
+}
+
+/* ---------------- مرتجع من فاتورة ---------------- */
+export function returnFromSale(saleId, qtys, note = '') {
+  const sale = S.sales.find((x) => x.id === saleId);
+  if (!sale) return { ok: false, error: 'الفاتورة مش موجودة' };
+  let value = 0, cost = 0, any = false;
+  sale.items.forEach((it, i) => {
+    const back = n(qtys[i]);
+    if (back <= 0) return;
+    any = true;
+    const p = product(it.pid);
+    if (p) p.stock = r2(n(p.stock) + back);
+    value += back * n(it.price);
+    cost += back * n(it.cost);
+    it.qty = r2(n(it.qty) - back);
+  });
+  if (!any) return { ok: false, error: 'حدد كمية' };
+  sale.items = sale.items.filter((it) => n(it.qty) > 0);
+  const refund = r2(value);
+  if (!sale.items.length) {
+    S.sales = S.sales.filter((x) => x.id !== sale.id);
+  } else {
+    sale.sub = r2(n(sale.sub) - value);
+    sale.total = r2(n(sale.total) - value);
+    sale.costTotal = r2(n(sale.costTotal) - cost);
+    sale.paid = Math.min(n(sale.paid), n(sale.total));
+  }
+  // مفيش سجل استرجاع منفصل: تخفيض المدفوع في الفاتورة هو اللي بينزّل الكاش من الدرج
+  if (refund > 0 && !sale.items.length) { /* الفاتورة اتشالت بالكامل، والمدفوع خرج معاها */ }
+  save();
+  return { ok: true, refund, removed: !sale.items.length };
 }
