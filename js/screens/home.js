@@ -132,7 +132,7 @@ export function render(root) {
           <div class="grow"><div class="li-title">${esc(x.customerName || (x.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}</div>
             <div class="li-sub">${new Date(x.at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · ${x.items.length} صنف</div></div>
           <div class="li-end"><div class="amount">${money(x.total, false)}</div>
-            <div class="small ${x.method === 'credit' && x.paid < x.total ? 'amount neg' : 'muted'}">${x.method === 'credit' && x.paid < x.total ? 'آجل' : 'مدفوع'}</div></div>
+            <div class="small ${x.method === 'credit' && x.paid < x.total ? 'amount neg' : 'muted'}">${x.method === 'credit' && x.paid < x.total ? 'آجل' : (x.method === 'cod' ? 'عند الاستلام' : 'مدفوع')}</div></div>
         </div>`).join('')}
       </div>` : `<div class="card empty" style="margin-top:16px">
         <svg viewBox="0 0 24 24">${ic.sale}</svg>

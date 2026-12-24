@@ -39,7 +39,7 @@ export function invoices(root) {
       <div class="grow"><div class="li-title">${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}</div>
         <div class="li-sub">${relDay(s.at)} · ${fmtTime(s.at)} · ${s.items.length} صنف${s.table ? ' · طاولة ' + esc(s.table) : ''}${s.empName ? ' · ' + esc(s.empName) : ''}${s.otype === 'delivery' ? ' · دليفري' : (s.otype === 'dine' ? ' · صالة' : '')}</div></div>
       <div class="li-end"><div class="amount">${money(s.total, false)}</div>
-        <div class="small ${s.method === 'credit' && n(s.paid) < n(s.total) ? 'amount neg' : 'muted'}">${s.method === 'credit' ? (n(s.paid) < n(s.total) ? 'آجل' : 'مدفوع') : 'كاش'}</div></div>
+        <div class="small ${s.method === 'credit' && n(s.paid) < n(s.total) ? 'amount neg' : 'muted'}">${s.method === 'credit' ? (n(s.paid) < n(s.total) ? 'آجل' : 'مدفوع') : (s.method === 'cod' ? 'عند الاستلام' : 'كاش')}</div></div>
     </div>`).join('')}</div>` : '<div class="card empty small">مفيش فواتير في الفترة دي</div>'}
   `;
   root.querySelectorAll('#if button').forEach((b) => b.onclick = () => { invFilter = b.dataset.f; invoices(root); });
