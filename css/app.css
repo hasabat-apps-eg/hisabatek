@@ -284,3 +284,9 @@ textarea.input{min-height:78px;resize:vertical}
 .step{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.7;padding:5px 0;color:var(--ink2)}
 .step-n{flex:0 0 auto;width:22px;height:22px;border-radius:8px;background:var(--brandsoft);color:var(--brandink);
   display:grid;place-items:center;font-size:12px;font-weight:700}
+
+/* ---------- وضع الكاشير ---------- */
+body.cashier .profit-only,body.cashier .cost-only,body.cashier .danger-only{display:none!important}
+body.cashier .cashier-badge{display:inline-flex!important}
+.cashier-badge{display:none;align-items:center;gap:4px;background:#FDF3E3;color:#8A5A16;border:1px solid #EFD9B4;
+  padding:5px 9px;border-radius:999px;font-size:11px;font-weight:700}

@@ -12,6 +12,7 @@ import { APP_VERSION } from '../config.js';
 import { checkUpdate } from '../update.js';
 import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
+import { cashierOn, hasCashierCode, setCashierCode, verifyCashierCode, turnOffCashier, turnOnCashier, applyCashierClass } from '../cashier.js';
 import { exportBackup, readBackupFile, autoList, restoreAuto, autoBackup } from '../backup.js';
 
 export function render(root, route) {
@@ -239,6 +240,22 @@ function settings(root) {
       <div class="hint" style="margin-top:10px">لو نسيت الكلمة، الحل الوحيد هو استعادة نسخة احتياطية من ملف. الكلمة نفسها مش محفوظة عندنا، الهاش بس.</div>
     </div>
 
+    <div class="section-title"><span>وضع الكاشير</span></div>
+    <div class="card pad">
+      <div class="row" style="gap:12px">
+        <div class="avatar" style="background:var(--goldsoft);color:#7A5518"><svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M4 8h16l-1 12H5L4 8Z"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></svg></div>
+        <div class="grow"><div class="li-title">${cashierOn() ? 'الوضع شغّال' : 'قفل شاشات المالك'}</div>
+          <div class="li-sub">${cashierOn() ? 'التكلفة والأرباح مخفية، والحذف مقفول' : 'يخفي التكلفة والأرباح ويمنع حذف الفواتير'}</div></div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:12px">
+        ${cashierOn()
+          ? '<button class="btn btn-sm btn-soft grow" id="cs-off">إيقاف (بكود الكاشير)</button>'
+          : `<button class="btn btn-sm btn-primary grow" id="cs-on">${hasCashierCode() ? 'تشغيل' : 'تحديد كود وتشغيل'}</button>`}
+        ${hasCashierCode() ? '<button class="btn btn-sm btn-ghost" id="cs-code">تغيير الكود</button>' : ''}
+      </div>
+      <div class="hint" style="margin-top:10px">الكود بيتطلب لإيقاف الوضع، فالكاشير ميقدرش يرجّع شاشات الأرباح. مبيأثرش على قفل التطبيق.</div>
+    </div>
+
     <div class="section-title"><span>الموظفين</span></div>
     <div class="card pad">
       <div class="hint" style="margin-bottom:10px">اختار الموظف في شاشة البيع واسمه يطبع على الفاتورة. اختياري تماماً — محل بيشتغل لوحده مش محتاج يضيف حد.</div>
@@ -298,6 +315,12 @@ function settings(root) {
   if (ld) ld.onclick = () => { s.logo = ''; save(); settings(root); };
   const nudge = root.querySelector('#bk-nudge');
   if (nudge) nudge.onclick = () => go('/backup');
+  const csOn = root.querySelector('#cs-on');
+  if (csOn) csOn.onclick = () => cashierCodeSheet(root, 'on');
+  const csOff = root.querySelector('#cs-off');
+  if (csOff) csOff.onclick = () => cashierCodeSheet(root, 'off');
+  const csCode = root.querySelector('#cs-code');
+  if (csCode) csCode.onclick = () => cashierCodeSheet(root, 'code');
   const lkSet = root.querySelector('#lk-set');
   if (lkSet) lkSet.onclick = () => pinSheet(root);
   const lkOff = root.querySelector('#lk-off');
@@ -617,4 +640,41 @@ function dayClose(root) {
     toast(rec.diff === 0 ? 'الدرج مظبوط ✓' : `الفرق ${money(rec.diff)}`, rec.diff === 0 ? 'ok' : 'err');
     dayClose(root);
   };
+}
+
+function cashierCodeSheet(root, mode) {
+  const titles = { on: hasCashierCode() ? 'تشغيل وضع الكاشير' : 'كود الكاشير', off: 'إيقاف وضع الكاشير', code: 'تغيير كود الكاشير' };
+  const needNew = mode !== 'off';
+  sheet({
+    title: titles[mode],
+    body: `${mode === 'off' ? '' : `<div class="field"><label>كود الكاشير (٤ أرقام أو أكتر)</label><input class="input" id="cs1" inputmode="numeric" type="password" autocomplete="off"></div>`}
+      ${mode === 'on' && !hasCashierCode() ? `<div class="field"><label>تأكيد الكود</label><input class="input" id="cs2" inputmode="numeric" type="password" autocomplete="off"></div>` : ''}
+      ${mode !== 'off' && hasCashierCode() ? `<div class="field"><label>الكود الحالي</label><input class="input" id="cs0" inputmode="numeric" type="password" autocomplete="off"></div>` : ''}
+      ${mode === 'off' ? `<div class="field"><label>كود الكاشير</label><input class="input" id="cs1" inputmode="numeric" type="password" autocomplete="off"></div>` : ''}
+      <div class="hint">الكود مش كلمة سر قوية، دوره يمنع العبث بشاشات المالك بسرعة. القفل الحقيقي هو «قفل التطبيق».</div>`,
+    foot: `<button class="btn btn-primary btn-block" id="cs-save">تنفيذ</button>`,
+    onMount(el, close) {
+      el.querySelector('#cs-save').onclick = async () => {
+        const val = (id) => { const x = el.querySelector(id); return x ? x.value.trim() : ''; };
+        if (mode === 'off') {
+          if (!(await verifyCashierCode(val('#cs1')))) { toast('الكود غلط', 'err'); return; }
+          turnOffCashier(); applyCashierClass(); close(); settings(root); toast('اتوقف وضع الكاشير', 'ok'); return;
+        }
+        if (hasCashierCode() && mode !== 'on') {
+          if (!(await verifyCashierCode(val('#cs0')))) { toast('الكود الحالي غلط', 'err'); return; }
+        }
+        const c1 = val('#cs1');
+        if (mode === 'on' && !hasCashierCode()) {
+          if (c1.length < 4) { toast('الكود قصير', 'err'); return; }
+          if (c1 !== val('#cs2')) { toast('الكودين مش زي بعض', 'err'); return; }
+          await setCashierCode(c1);
+        } else if (c1) {
+          if (c1.length < 4) { toast('الكود قصير', 'err'); return; }
+          await setCashierCode(c1);
+        }
+        if (mode === 'on') turnOnCashier();
+        applyCashierClass(); close(); settings(root); toast('تم', 'ok');
+      };
+    },
+  });
 }

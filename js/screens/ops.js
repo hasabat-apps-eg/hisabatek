@@ -67,7 +67,7 @@ function preview(root, id) {
     <div class="page-head">
       <div><button class="small muted" id="bk">← الفواتير</button><h1>فاتورة #${s.no}</h1>
         <div class="sub">${fmtDate(s.at)} · ${fmtTime(s.at)} · ${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}</div></div>
-      <button class="iconbtn danger" id="del" aria-label="حذف"><svg viewBox="0 0 24 24"><path d="M6 7h12M9 7V5h6v2M8 7l1 13h6l1-13"/></svg></button>
+      <button class="iconbtn danger danger-only" id="del" aria-label="حذف"><svg viewBox="0 0 24 24"><path d="M6 7h12M9 7V5h6v2M8 7l1 13h6l1-13"/></svg></button>
     </div>
     <div class="seg" id="lay" style="margin-bottom:12px">
       <button data-l="a4" class="${layout === 'a4' ? 'on' : ''}">A4</button>

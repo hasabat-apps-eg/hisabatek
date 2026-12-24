@@ -59,13 +59,14 @@ export function render(root) {
           ${period === 'month' ? `<button data-mb="-1" aria-label="الشهر التالي" ${monthBack === 0 ? 'disabled' : ''}>›</button>` : ''}
         </div>
       </div>
-      <div class="pc-lbl">صافي الربح</div>
-      <div class="pc-num">${money(p.net, false)}<small>ج.م</small></div>
+      <div class="pc-lbl profit-only">صافي الربح</div>
+      <div class="pc-num profit-only">${money(p.net, false)}<small>ج.م</small></div>
+      <div class="pc-lbl" style="margin-top:14px;display:none" data-cashier-only>إجمالي المبيعات</div>
       <div class="pc-rows">
         <div class="pc-row"><span>إجمالي المبيعات</span><b>${money(p.total, false)} <i>· ${p.count} فاتورة</i></b></div>
-        <div class="pc-row"><span>تكلفة البضاعة المباعة</span><b>− ${money(p.cost, false)}</b></div>
-        <div class="pc-row"><span>إجمالي الربح</span><b>${money(p.profit, false)}</b></div>
-        <div class="pc-row"><span>المصاريف</span><b>− ${money(p.expenses, false)}</b></div>
+        <div class="pc-row profit-only"><span>تكلفة البضاعة المباعة</span><b>− ${money(p.cost, false)}</b></div>
+        <div class="pc-row profit-only"><span>إجمالي الربح</span><b>${money(p.profit, false)}</b></div>
+        <div class="pc-row profit-only"><span>المصاريف</span><b>− ${money(p.expenses, false)}</b></div>
       </div>
       ${L().hasService ? (() => {
         const rows = salesIn(pf, pt);

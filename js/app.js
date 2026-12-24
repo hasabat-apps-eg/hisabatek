@@ -10,6 +10,7 @@ import { checkUpdate } from './update.js';
 import { APP_VERSION } from './config.js';
 import { L } from './labels.js';
 import { hasPin, isUnlocked, verifyPin, unlock, lockNow, clearPin } from './applock.js';
+import { cashierOn, applyCashierClass } from './cashier.js';
 import { replaceState } from './store.js';
 import { exportBackup, readBackupFile, autoBackup } from './backup.js';
 import { bindRender, refresh } from './bus.js';
@@ -60,6 +61,7 @@ function renderHeader() {
   const s = state().shop;
   $('#tb-name').textContent = s.name || 'حساباتك';
   const presetLbl = s.preset === 'clothes' ? 'محل ملابس' : 'مطعم';
+  if (cashierOn()) { $('#tb-sub').textContent = 'وضع الكاشير'; setTrialChip(); return; }
   $('#tb-sub').textContent = s.name
     ? `${presetLbl} · ${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}`
     : 'برنامج الحسابات';
@@ -86,6 +88,7 @@ export function render() {
     history.replaceState(null, '', location.pathname + location.search + clean);
   }
   renderHeader();
+  applyCashierClass();
   setTabLabels();
   setTab(route.name);
   const view = $('#view');

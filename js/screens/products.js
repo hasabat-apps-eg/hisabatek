@@ -77,7 +77,7 @@ function editor(root, id) {
   root.innerHTML = `
     <div class="page-head">
       <div><h1>${isNew ? L().newItem : L().editItem}</h1><div class="sub">${L().editorSub}</div></div>
-      ${isNew ? '' : '<button class="iconbtn danger" id="del" aria-label="حذف"><svg viewBox="0 0 24 24"><path d="M6 7h12M9 7V5h6v2M8 7l1 13h6l1-13"/></svg></button>'}
+      ${isNew ? '' : '<button class="iconbtn danger danger-only" id="del" aria-label="حذف"><svg viewBox="0 0 24 24"><path d="M6 7h12M9 7V5h6v2M8 7l1 13h6l1-13"/></svg></button>'}
     </div>
     <div class="card pad">
       <div class="field"><label>اسم الصنف</label><input class="input" id="f-name" value="${esc(v.name)}" placeholder="${L().namePlaceholder}"></div>
