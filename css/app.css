@@ -224,6 +224,12 @@ textarea.input{min-height:78px;resize:vertical}
 .paybox-ic svg{width:19px;height:19px}
 .paybox-title{font-weight:700;font-size:14px;line-height:1.4}
 .paybox-sub{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.5}
+.paybox-offer-prices{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;direction:rtl}
+.paybox-price-old{color:var(--muted);font-size:12px;font-weight:600;text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:currentColor;unicode-bidi:isolate}
+.paybox-price-current{color:var(--brandink);font-size:14px;font-weight:800;unicode-bidi:isolate}
+.paybox-price-period{direction:rtl;unicode-bidi:isolate}
+.paybox-offer-label{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:var(--goldsoft);color:#7A5518;font-size:11px;font-weight:700}
+.paybox-offer-last-day{margin-top:2px;font-size:11px;color:var(--muted)}
 .pay-line{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--paper2);border:1px dashed var(--line2)}
 .pay-lbl{font-size:11.5px;color:var(--muted);flex:0 0 auto}
 .pay-handle{flex:1;min-width:0;font-weight:700;font-size:13.5px;letter-spacing:.2px;word-break:break-all;text-align:left;font-variant-numeric:tabular-nums}
