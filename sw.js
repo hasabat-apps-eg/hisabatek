@@ -1,8 +1,8 @@
-const V = 'hisabatek-v1.9.5';
+const V = 'hisabatek-v1.9.6';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './css/app.css', './css/print.css',
-  './js/app.js', './js/util.js', './js/store.js', './js/license.js', './js/print.js', './js/nav.js', './js/bus.js', './js/config.js', './js/paybox.js', './js/revoke.js', './js/contact.js', './js/diag.js', './js/update.js', './js/labels.js', './js/applock.js', './js/backup.js', './js/cashier.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/license.js', './js/print.js', './js/nav.js', './js/bus.js', './js/config.js', './js/paybox.js', './js/revoke.js', './js/contact.js', './js/diag.js', './js/update.js', './js/labels.js', './js/applock.js', './js/backup.js', './js/cashier.js', './js/analytics.js',
   './js/screens/home.js', './js/screens/sale.js', './js/screens/products.js',
   './js/screens/people.js', './js/screens/more.js', './js/screens/ops.js', './js/screens/invoice.js', './js/screens/orders.js',
   './fonts/alexandria-arabic.woff2', './fonts/alexandria-latin.woff2',
@@ -23,8 +23,13 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then((r) => { const cp = r.clone(); caches.open(V).then((c) => c.put('./index.html', cp)); return r; })
-      .catch(() => caches.match('./index.html')));
+    // بنخزّن قشرة التطبيق بس (index.html) في مفتاح أوفلاين واحد،
+    // وأي صفحة تانية (زي stats.html) بتتخزن بمفتاحها هي — عشان مفيش صفحة تبوّظ الأوفلاين
+    const shell = /\/$|\/index\.html$/.test(url.pathname);
+    e.respondWith(fetch(req).then((r) => {
+      if (shell && r.ok) { const cp = r.clone(); caches.open(V).then((c) => c.put('./index.html', cp)); }
+      return r;
+    }).catch(() => (shell ? caches.match('./index.html') : caches.match(req).then((hit) => hit || Response.error()))));
     return;
   }
   e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => {

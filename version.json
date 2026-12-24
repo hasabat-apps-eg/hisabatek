@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "buildDate": "2026-12-24",
-  "notes": "عرض أول أسبوع على ترخيص التطبيق مع توضيح السعر القديم والجديد.",
+  "notes": "عدّاد بسيط لمرات فتح البرنامج (اختياري، من غير أي بيانات شخصية).",
   "apkUrl": "https://github.com/hasabat-apps-eg/hisabatek/releases/latest/download/hisabatek.apk"
 }

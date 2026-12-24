@@ -82,7 +82,12 @@ export const OWNER_CONTACT = '';                              // واتساب ا
 export const OWNER_PRICE = '';                                // سطر السعر في صندوق الدفع
 export const LICENSE_ENDPOINT = '';                           // اختياري: فحص أونلاين برد
 export const LICENSE_LIST_URL = 'license/revoked.json';       // قائمة الأكواد الملغية
+export const ANALYTICS = { enabled: true, namespace: '...' };  // عدّاد مرات الفتح (شوف ANALYTICS.md)
 ```
+
+## عدّاد مرات الفتح
+
+عدّاد بسيط لمرات فتح البرنامج ومن أنهي بلد، من غير حساب ولا بيانات شخصية. الأرقام في صفحة `stats.html`، والشرح الكامل في [ANALYTICS.md](ANALYTICS.md). للقفل: `ANALYTICS.enabled = false` في `js/config.js`.
 
 ## إلغاء كود (revocation)
 

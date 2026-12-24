@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#16355F">
+<title>إحصاء فتح حساباتك</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --navy: #16355F; --ink: #12233D; --muted: #6B7C93; --line: #E3E9F1;
+    --paper: #F6F8FB; --card: #FFFFFF; --bar: #2F6FD0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Noto Kufi Arabic", "Cairo", Tahoma, sans-serif;
+    background: var(--paper); color: var(--ink); line-height: 1.7;
+    padding: 18px 14px 40px; -webkit-text-size-adjust: 100%;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 2px; color: var(--navy); }
+  .sub { color: var(--muted); font-size: 13px; }
+  .sub.bad { color: #8C2F2F; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 14px; }
+  .big { font-size: 40px; font-weight: 800; color: var(--navy); line-height: 1.2; }
+  .lbl { color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: right; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .num { font-variant-numeric: tabular-nums; font-weight: 700; width: 74px; }
+  .bar { height: 7px; background: #EAF0F8; border-radius: 6px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--bar); border-radius: 6px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; }
+  .muted { color: var(--muted); }
+  .note { font-size: 13px; color: var(--muted); }
+  .note b { color: var(--ink); }
+  .note li { margin-bottom: 6px; }
+  button {
+    font: inherit; font-weight: 700; color: #fff; background: var(--navy);
+    border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer;
+  }
+  button[disabled] { opacity: .5; cursor: default; }
+  .head { display: flex; align-items: flex-start; gap: 10px; }
+  .today { font-weight: 800; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="grow">
+      <h1>إحصاء فتح حساباتك</h1>
+      <div class="sub" id="stamp">جاري التحميل…</div>
+    </div>
+    <button id="reload">تحديث</button>
+  </div>
+
+  <div class="card" id="total-card">
+    <div class="lbl">إجمالي مرات الفتح</div>
+    <div class="big" id="total">…</div>
+    <div class="note" id="total-note"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl" style="margin-bottom:8px">آخر ٧ أيام</div>
+    <table><tbody id="days"><tr><td class="muted">…</td></tr></tbody></table>
+  </div>
+
+  <div class="card">
+    <div class="lbl" style="margin-bottom:8px">من فين</div>
+    <table>
+      <thead><tr><th>البلد</th><th class="num">فتحات</th><th></th></tr></thead>
+      <tbody id="countries"><tr><td class="muted">…</td><td></td><td></td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card note">
+    <b>الأرقام دي معناها إيه بالظبط؟</b>
+    <ul style="margin:8px 0 0;padding-inline-start:18px">
+      <li>«مرات الفتح» = كل مرة حد يفتح فيها البرنامج على أي جهاز. مش عدد مشتركين، ومش عدد تراخيص، ومش عدد تحميلات APK.</li>
+      <li>لو نفس الجهاز فتح البرنامج أكتر من مرة في نفس الجلسة، بتتحسب مرة واحدة. لو فتحه تاني في يوم تاني، بتتحسب تاني.</li>
+      <li><b>الفتح من غير إنترنت مش بيتحسب</b>، لأن العدّ محتاج نت لحظة الفتح.</li>
+      <li>البلد بتتحدد من <b>توقيت الجهاز</b>، مش من الـ IP: جهاز مضبوط على توقيت تاني بيظهر في «دول تانية».</li>
+      <li>كل رقم بيتكتب لوحده، فممكن الإجمالي ورقم اليوم يفرقوا واحد أو اتنين لو طلب فشل في لحظة زحمة.</li>
+      <li>مفيش أي بيانات عن العملاء ولا عن المحل ولا أسماء — رقم عدّ وبس.</li>
+      <li>العدّ على خدمة مجانية خارجية (Abacus)، فممكن رقم يتأخر أو الخدمة تقف مؤقتًا. «مش متاح» معناها إننا مقدرناش نقرا الرقم دلوقتي.</li>
+      <li>الصفحة بتحفظ آخر قراءة على الجهاز ١٠ دقايق عشان متزنقش الخدمة؛ اضغط «تحديث» لو عايز الأحدث.</li>
+    </ul>
+  </div>
+</div>
+
+<script type="module">
+const NS = 'hasabatek-eg-7k3q9m';           // نفس namespace اللي في js/config.js
+const API = 'https://abacus.jasoncameron.dev/get/' + NS + '/';
+const DAYS = 7;
+const CACHE_KEY = 'hb-stats-v1';
+const CACHE_MAX = 10 * 60 * 1000;           // ١٠ دقايق
+const GAP = 400;                            // طلب واحد كل ٤٠٠ مللي (حد الخدمة ٣٠ طلب / ١٠ ثواني)
+
+const COUNTRIES = [
+  ['EG', 'مصر'], ['SA', 'السعودية'], ['AE', 'الإمارات'], ['KW', 'الكويت'],
+  ['QA', 'قطر'], ['BH', 'البحرين'], ['OM', 'عُمان'], ['JO', 'الأردن'],
+  ['SD', 'السودان'], ['LY', 'ليبيا'], ['YE', 'اليمن'], ['IQ', 'العراق'],
+  ['PS', 'فلسطين'], ['XX', 'دول تانية'],
+];
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n).toLocaleString('ar-EG');
+let rateLimited = false;
+let nextSlot = 0;
+
+function slot() {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + GAP;
+  return new Promise((r) => setTimeout(r, at - now));
+}
+
+async function read(key) {
+  await slot();
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch(API + key, { cache: 'no-store', signal: ctrl.signal, referrerPolicy: 'no-referrer' });
+    clearTimeout(t);
+    if (r.status === 404) return 0;                              // العدّاد ده لسه مفيش فيه ولا فتحة
+    if (r.status === 429) { rateLimited = true; return null; }    // طلبات كتير في وقت قصير
+    if (!r.ok) return null;
+    const j = await r.json();
+    const v = Number(j && j.value);
+    return Number.isFinite(v) ? v : null;
+  } catch (e) {
+    clearTimeout(t);
+    return null;
+  }
+}
+
+function dayKey(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return 'd-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+}
+
+function lastDays() {
+  const out = [];
+  const today = new Date();
+  for (let k = DAYS - 1; k >= 0; k--) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - k);
+    out.push({
+      key: dayKey(d),
+      label: d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }),
+      today: k === 0,
+    });
+  }
+  return out;
+}
+
+function renderTotal(v) {
+  const el = $('total');
+  $('total-card').classList.remove('err');
+  if (v === null) { el.textContent = 'مش متاح'; $('total-note').textContent = 'معرفناش نقرا الرقم دلوقتي. جرّب «تحديث» بعد شوية.'; return; }
+  el.textContent = fmt(v);
+  $('total-note').textContent = v === 0 ? 'لسه مفيش ولا فتحة متسجلة.' : '';
+}
+
+function renderDays(rows) {
+  const max = Math.max(1, ...rows.map((r) => r.v || 0));
+  $('days').innerHTML = rows.map((r) => {
+    const val = r.v === null ? 'مش متاح' : fmt(r.v);
+    const w = r.v ? Math.max(4, Math.round((r.v / max) * 100)) : 0;
+    return '<tr><td style="width:132px;font-size:13px' + (r.today ? ';font-weight:800' : '') + '">' + r.label + '</td>' +
+      '<td class="num">' + val + '</td>' +
+      '<td><div class="bar"><i style="width:' + w + '%"></i></div></td></tr>';
+  }).join('');
+}
+
+function renderCountries(rows) {
+  const sum = rows.reduce((t, r) => t + (r.v || 0), 0);
+  // بنعرض البلدان اللي فيها فتحات بس — قايمة أصفار طويلة مش مفيدة
+  const shown = rows.filter((r) => (r.v || 0) > 0 || r.v === null);
+  const hidden = rows.length - shown.length;
+  const sorted = shown.slice().sort((a, b) => (b.v || 0) - (a.v || 0));
+  if (!sorted.length) {
+    $('countries').innerHTML = '<tr><td class="muted">لسه مفيش فتحات متسجلة من أي بلد.</td><td></td><td></td></tr>';
+    return;
+  }
+  const extra = hidden > 0
+    ? '<tr><td class="muted" colspan="3" style="font-size:12px;padding-top:10px">مفيش فتحات متسجلة من ' + hidden + ' بلاد تانية في القايمة.</td></tr>'
+    : '';
+  $('countries').innerHTML = sorted.map((r) => {
+    const pct = sum ? Math.round(((r.v || 0) / sum) * 100) : 0;
+    const val = r.v === null ? '—' : fmt(r.v);
+    return '<tr><td>' + r.label + '</td><td class="num">' + val + '</td>' +
+      '<td><div class="row"><div class="bar grow"><i style="width:' + pct + '%"></i></div>' +
+      '<span class="muted" style="width:42px;text-align:left;font-size:12px">' + pct + '٪</span></div></td></tr>';
+  }).join('') + extra;
+}
+
+function setStamp(text, bad) {
+  const el = $('stamp');
+  el.textContent = text;
+  el.className = 'sub' + (bad ? ' bad' : '');
+}
+
+function readCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const c = JSON.parse(raw);
+    if (!c || !c.at || Date.now() - c.at > CACHE_MAX) return null;
+    return c;
+  } catch (e) { return null; }
+}
+
+function writeCache(data) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+}
+
+function show(data) {
+  renderTotal(data.total);
+  renderDays(data.days);
+  renderCountries(data.countries);
+  setStamp('آخر قراءة: ' + new Date(data.at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' — اضغط «تحديث» للأحدث', false);
+}
+
+async function fetchAll() {
+  rateLimited = false;
+  nextSlot = 0;
+  const days = lastDays();
+  const total = await read('open');
+  renderTotal(total);
+  const dayRows = [];
+  for (const d of days) dayRows.push({ label: d.label, today: d.today, v: await read(d.key) });
+  renderDays(dayRows);
+  const cRows = [];
+  for (const c of COUNTRIES) cRows.push({ label: c[1], v: await read('c-' + c[0]) });
+  renderCountries(cRows);
+  return { at: Date.now(), total, days: dayRows, countries: cRows };
+}
+
+async function load(force) {
+  $('reload').disabled = true;
+  const cached = force ? null : readCache();
+  if (cached) { show(cached); $('reload').disabled = false; return; }
+  setStamp('بنجيب الأرقام…');
+  const data = await fetchAll();
+  writeCache(data);
+  if (rateLimited) {
+    setStamp('الخدمة رفضت طلبات كتير في وقت قصير — استنى ١٠ ثواني واضغط «تحديث»', true);
+    setTimeout(() => { $('reload').disabled = false; }, 10000);
+  } else {
+    setStamp('آخر قراءة: ' + new Date(data.at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' — اضغط «تحديث» للأحدث', false);
+    setTimeout(() => { $('reload').disabled = false; }, 1500);
+  }
+}
+
+$('reload').onclick = () => load(true);
+load(false);
+</script>
+</body>
+</html>
