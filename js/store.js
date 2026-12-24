@@ -16,7 +16,7 @@ export function freshState() {
       preset: 'restaurant', thanks: 'شكراً لتعاملكم معنا', lowStock: 5, openingCash: 0,
     },
     products: [], customers: [], suppliers: [], employees: [],
-    sales: [], purchases: [], payments: [], expenses: [], orders: [],
+    sales: [], purchases: [], payments: [], expenses: [], orders: [], remittances: [],
     counters: { sale: 1, purchase: 1, order: 1 },
     license: { deviceId: '', trialStart: null, activatedUntil: null, code: '' },
   };
@@ -28,7 +28,7 @@ function migrate(data) {
   d.shop = Object.assign({}, base.shop, data && data.shop);
   d.counters = Object.assign({}, base.counters, data && data.counters);
   d.license = Object.assign({}, base.license, data && data.license);
-  ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders'].forEach((k) => {
+  ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances'].forEach((k) => {
     if (!Array.isArray(d[k])) d[k] = [];
   });
   d.v = 1;
@@ -143,7 +143,8 @@ export function payables() {
 
 export function cashInHand() {
   let cash = n(S.shop.openingCash);
-  for (const s of S.sales) cash += n(s.paid);
+  for (const s of S.sales) { if (s.method !== 'cod') cash += n(s.paid); }
+  for (const r of S.remittances) cash += n(r.amount);
   for (const p of S.payments) if (p.party === 'c') cash += n(p.amount);
   for (const p of S.purchases) cash -= n(p.paid);
   for (const p of S.payments) if (p.party === 's') cash -= n(p.amount);
@@ -163,16 +164,17 @@ export function salesIn(from, to) {
 
 export function stats(from, to) {
   const sales = salesIn(from, to);
-  let total = 0, cost = 0, cash = 0, credit = 0, paidCredit = 0, disc = 0;
+  let total = 0, cost = 0, cash = 0, credit = 0, paidCredit = 0, disc = 0, cod = 0;
   for (const s of sales) {
     total += n(s.total); cost += n(s.costTotal); disc += n(s.disc);
     if (s.method === 'credit') { credit += n(s.total); paidCredit += n(s.paid); }
+    else if (s.method === 'cod') { cod += n(s.total); }
     else cash += n(s.total);
   }
   const expenses = S.expenses.filter((e) => inRange(e.at, from, to)).reduce((t, e) => t + n(e.amount), 0);
   return {
     count: sales.length, total: r2(total), cost: r2(cost), profit: r2(total - cost), discount: r2(disc),
-    cash: r2(cash), credit: r2(credit), creditPaid: r2(paidCredit), expenses: r2(expenses),
+    cash: r2(cash), credit: r2(credit), creditPaid: r2(paidCredit), cod: r2(cod), expenses: r2(expenses),
     net: r2(total - cost - expenses),
   };
 }
@@ -256,7 +258,9 @@ export function deliverOrder(id) {
   const sale = createSale({
     items: o.items.map((it) => ({ pid: it.pid, name: it.name, unit: it.unit, qty: it.qty, price: it.price, cost: it.cost, varLabel: it.varLabel || '' })),
     sub: r2(total - n(o.shipping)), disc: 0, total, costTotal: r2(o.items.reduce((t, it) => t + n(it.qty) * n(it.cost), 0)),
-    paid: total, method: 'cash', cid: o.cid || '', customerName: o.customerName || 'عميل أوردر', customerPhone: o.phone || '',
+    paid: o.method === 'prepaid' ? total : 0,
+    method: o.method === 'prepaid' ? 'cash' : 'cod',
+    cid: o.cid || '', customerName: o.customerName || 'عميل أوردر', customerPhone: o.phone || '',
     note: `أوردر #${o.no}${o.courier ? ' · ' + o.courier : ''}`,
   });
   o.saleId = sale.id;
@@ -275,6 +279,7 @@ export function orderStats() {
     withCourier: withCourier.length,
     collected: r2(prepaid.reduce((t, o) => t + orderTotal(o), 0)),
     atCourier: r2(withCourier.filter((o) => o.method === 'cod').reduce((t, o) => t + orderTotal(o), 0)),
+    remitted: r2((S.remittances || []).reduce((t, r) => t + n(r.amount), 0)),
     deliveredCount: delivered.length,
   };
 }
@@ -347,3 +352,98 @@ export function statement(party, pid) {
 export function salesTodayCount() { return salesIn(startOfDay(), new Date()).length; }
 export function allSalesSorted() { return [...S.sales].sort((a, b) => new Date(b.at) - new Date(a.at)); }
 export { dayKey, monthKey };
+
+/* ---------------- تحصيل المندوب ---------------- */
+export function courierList() {
+  const set = new Set();
+  for (const o of S.orders) if (o.courier) set.add(o.courier);
+  return [...set];
+}
+
+// المبلغ اللي لسه مع المندوب: أوردرات COD اتسلّمت ومحصلتش
+export function courierOutstanding(courier = '') {
+  let due = 0;
+  for (const o of S.orders) {
+    if (o.method !== 'cod' || o.status !== 'delivered') continue;
+    if (courier && o.courier !== courier) continue;
+    if (o.remitId) continue; // اتحصّل خلاص
+    due += n(o.totalAfterReturn != null ? o.totalAfterReturn : orderTotal(o));
+  }
+  return r2(due);
+}
+
+export function addRemittance({ courier, amount, note = '' }) {
+  const due = courierOutstanding(courier);
+  if (r2(amount) > due + 0.009) return null; // مش ممكن تحصّل أكتر من المستحق
+  const r = { id: uid('rm_'), courier: courier || '', amount: r2(amount), at: new Date().toISOString(), note };
+  S.remittances.push(r);
+  // نعلّم الأوردرات اللي اتغطت بالتحصيل ده
+  let left = r.amount;
+  for (const o of S.orders) {
+    if (left <= 0) break;
+    if (o.method !== 'cod' || o.status !== 'delivered' || o.remitId) continue;
+    if (courier && o.courier !== courier) continue;
+    const amt = n(o.totalAfterReturn != null ? o.totalAfterReturn : orderTotal(o));
+    if (amt <= left + 0.009) { o.remitId = r.id; left = r2(left - amt); }
+  }
+  save();
+  return r;
+}
+
+export function removeRemittance(id) {
+  S.remittances = S.remittances.filter((r) => r.id !== id);
+  for (const o of S.orders) if (o.remitId === id) delete o.remitId;
+  save();
+}
+
+/* ---------------- المرتجعات ---------------- */
+// مرتجع كامل: يرجّع المخزون، يشيل الفاتورة من الحسابات، ويلغي أي مبلغ مع المندوب
+export function returnOrder(id) {
+  const o = order(id);
+  if (!o) return null;
+  if (o.saleId) {
+    S.sales = S.sales.filter((x) => x.id !== o.saleId);
+    o.saleId = '';
+  }
+  restoreOrderStock(o);
+  if (o.remitId) {
+    S.remittances.push({ id: uid('rm_'), courier: o.courier || '', amount: -r2(o.totalAfterReturn != null ? o.totalAfterReturn : orderTotal(o)), at: new Date().toISOString(), note: `مرتجع أوردر #${o.no}` });
+  }
+  o.status = 'returned';
+  o.totalAfterReturn = 0;
+  o.returnedAt = new Date().toISOString();
+  save();
+  return o;
+}
+
+// مرتجع جزئي: بترجّع كميات محددة، بتعدّل الفاتورة والمخزون بنفس النسبة
+export function partialReturn(id, qtys) {
+  const o = order(id);
+  if (!o) return null;
+  const sale = o.saleId ? S.sales.find((x) => x.id === o.saleId) : null;
+  let returnedValue = 0, returnedCost = 0;
+  o.items.forEach((it, i) => {
+    const back = n(qtys[i]);
+    if (back <= 0) return;
+    const p = product(it.pid);
+    if (p) p.stock = r2(n(p.stock) + back);
+    const unitPrice = n(it.price), unitCost = n(it.cost);
+    returnedValue += back * unitPrice;
+    returnedCost += back * unitCost;
+    it.qty = r2(n(it.qty) - back);
+  });
+  o.items = o.items.filter((it) => n(it.qty) > 0);
+  if (sale) {
+    if (!o.items.length) { return returnOrder(id); }
+    const sub = r2(sale.sub - returnedValue);
+    sale.sub = sub;
+    sale.total = r2(sub + n(o.shipping) - n(sale.disc));
+    sale.costTotal = r2(n(sale.costTotal) - returnedCost);
+    sale.paid = sale.method === 'cod' ? 0 : sale.total;
+    sale.items = o.items.map((it) => ({ pid: it.pid, name: it.name, unit: it.unit, qty: it.qty, price: it.price, cost: it.cost, varLabel: it.varLabel || '' }));
+  }
+  o.totalAfterReturn = r2(o.items.reduce((t, it) => t + n(it.qty) * n(it.price), 0) + n(o.shipping));
+  if (!o.items.length) { o.status = 'returned'; }
+  save();
+  return o;
+}

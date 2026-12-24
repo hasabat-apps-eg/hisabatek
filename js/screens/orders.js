@@ -1,6 +1,6 @@
 // الأوردرات والشحن — للشحن للعملاء (محلات الملابس وغيرها)
 import { esc, money, n, r2, num, toast, sheet, confirmBox, fmtDate, fmtTime } from '../util.js';
-import { state, product, order, createOrder, updateOrder, deliverOrder, restoreOrderStock, orderTotal, orderStats, ORDER_STATUS, customer } from '../store.js';
+import { state, product, order, createOrder, updateOrder, deliverOrder, orderTotal, orderStats, ORDER_STATUS, courierOutstanding, courierList, addRemittance, removeRemittance, returnOrder, partialReturn } from '../store.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { printPackingSlip } from '../print.js';
@@ -32,8 +32,13 @@ function list(root) {
     <div class="grid2">
       <div class="stat"><div class="s-lbl">مستني الشحن</div><div class="s-val">${st.waiting}</div><div class="s-sub">أوردر جديد</div></div>
       <div class="stat"><div class="s-lbl">مع المندوب</div><div class="s-val">${st.withCourier}</div><div class="s-sub">اتبعته للشحن</div></div>
-      <div class="stat"><div class="s-lbl">فلوس مع المندوب</div><div class="s-val">${money(st.atCourier, false)}</div><div class="s-sub">دفع عند الاستلام</div></div>
-      <div class="stat"><div class="s-lbl">فلوس محصّلة</div><div class="s-val" style="color:var(--ok)">${money(st.collected, false)}</div><div class="s-sub">مدفوع مقدماً</div></div>
+      <div class="stat"><div class="s-lbl">فلوس مع المندوب</div><div class="s-val">${money(courierOutstanding(), false)}</div><div class="s-sub">COD اتسلّم ولسه متحصّلش</div></div>
+      <div class="stat"><div class="s-lbl">محصّل من المندوبين</div><div class="s-val" style="color:var(--ok)">${money(st.remitted, false)}</div><div class="s-sub">اتحط في الدرج</div></div>
+    </div>
+
+    <div class="row" style="gap:8px;margin-top:12px">
+      <button class="btn btn-soft grow" id="remit">تحصيل من المندوب</button>
+      <button class="btn btn-ghost" id="remit-hist">سجل التحصيل</button>
     </div>
 
     ${orders.length ? `<div class="card list" style="margin-top:12px">
@@ -52,6 +57,10 @@ function list(root) {
     </div>`}
     <div style="height:20px"></div>
   `;
+  const rm = root.querySelector('#remit');
+  if (rm) rm.onclick = () => remitSheet(() => refresh());
+  const rh = root.querySelector('#remit-hist');
+  if (rh) rh.onclick = () => remitHistory(() => refresh());
   const goNew = () => go('/order/new');
   root.querySelector('#new-order').onclick = goNew;
   const n2 = root.querySelector('#new-order2'); if (n2) n2.onclick = goNew;
@@ -77,7 +86,7 @@ function editor(root, id) {
       <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
         ${o.status === 'new' ? '<button class="btn btn-sm btn-soft" data-st="sent">اتبعت للشحن</button>' : ''}
         ${o.status !== 'delivered' && o.status !== 'canceled' && o.status !== 'returned' ? '<button class="btn btn-sm btn-primary" data-st="delivered">اتسلّم</button>' : ''}
-        ${o.status !== 'returned' && o.status !== 'canceled' ? '<button class="btn btn-sm btn-ghost" data-st="returned">مرتجع</button><button class="btn btn-sm btn-danger" data-st="canceled">إلغاء</button>' : ''}
+        ${o.status !== 'returned' && o.status !== 'canceled' ? '<button class="btn btn-sm btn-ghost" data-st="returned">مرتجع كامل</button><button class="btn btn-sm btn-ghost" data-part>مرتجع جزئي</button><button class="btn btn-sm btn-danger" data-st="canceled">إلغاء</button>' : ''}
         <button class="btn btn-sm btn-ghost" data-print>بوليصة الشحن</button>
       </div>
     </div>` : ''}
@@ -161,9 +170,8 @@ function editor(root, id) {
     root.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => {
       const st = b.dataset.st;
       if (st === 'canceled' || st === 'returned') {
-        if (!await confirmBox({ title: st === 'canceled' ? 'إلغاء الأوردر؟' : 'تسجيل مرتجع؟', text: 'الكميات هترجع للمخزون.', ok: 'تأكيد', danger: true })) return;
-        restoreOrderStock(o);
-        updateOrder(o.id, { status: st });
+        if (!await confirmBox({ title: st === 'canceled' ? 'إلغاء الأوردر؟' : 'تسجيل مرتجع كامل؟', text: 'الكميات هترجع للمخزون، والفاتورة هتتشال من الحسابات.', ok: 'تأكيد', danger: true })) return;
+        if (st === 'returned') returnOrder(o.id); else updateOrder(o.id, { status: 'canceled' });
         toast('تم', 'ok'); refresh(); editor(root, o.id); return;
       }
       if (st === 'delivered') {
@@ -175,6 +183,8 @@ function editor(root, id) {
       refresh(); editor(root, o.id);
     });
     root.querySelector('[data-print]').onclick = () => printPackingSlip(o);
+    const partBtn = root.querySelector('[data-part]');
+    if (partBtn) partBtn.onclick = () => partialSheet(o, () => { refresh(); editor(root, o.id); });
     const saveEdit = () => {
       updateOrder(o.id, {
         customerName: root.querySelector('#o-name').value.trim(),
@@ -211,4 +221,71 @@ function editor(root, id) {
       refresh(); go('/order/' + created.id);
     };
   }
+}
+
+function remitSheet(done) {
+  const couriers = courierList();
+  const due = courierOutstanding();
+  sheet({
+    title: 'تحصيل من المندوب',
+    body: `<div class="field"><label>المندوب</label>
+        <select class="input" id="rm-c"><option value="">كل المندوبين</option>${couriers.map((c) => `<option value="${esc(c)}">${esc(c)} · مستحق ${money(courierOutstanding(c), false)}</option>`).join('')}</select></div>
+      <div class="field"><label>المبلغ اللي استلمته</label>
+        <input class="input" id="rm-a" inputmode="decimal" value="${due || ''}" placeholder="0"></div>
+      <div class="field"><label>ملاحظة</label><input class="input" id="rm-n" placeholder="اختياري"></div>
+      <div class="hint">المبلغ بيتحوّل من «فلوس مع المندوب» للدرج مرة واحدة. لو غلطت، امسح التحصيل من السجل.</div>`,
+    foot: `<button class="btn btn-primary btn-block" id="rm-save">تسجيل التحصيل</button>`,
+    onMount(el, close) {
+      const sel = el.querySelector('#rm-c');
+      const amt = el.querySelector('#rm-a');
+      sel.onchange = () => { const d = courierOutstanding(sel.value); amt.value = d || ''; };
+      el.querySelector('#rm-save').onclick = () => {
+        const v = num(amt.value);
+        if (!(v > 0)) { toast('اكتب مبلغ صحيح', 'err'); return; }
+        const rec = addRemittance({ courier: sel.value, amount: v, note: el.querySelector('#rm-n').value.trim() });
+        if (!rec) { toast('المبلغ أكبر من المستحق مع المندوب', 'err'); return; }
+        close(); toast('تم تسجيل التحصيل', 'ok'); if (done) done();
+      };
+    },
+  });
+}
+
+function remitHistory(done) {
+  const rows = [...state().remittances].sort((a, b) => new Date(b.at) - new Date(a.at));
+  sheet({
+    title: 'سجل التحصيل',
+    body: rows.length ? rows.map((r) => `<div class="list-item">
+        <div class="avatar gray">${r.courier ? esc(r.courier.slice(0, 1)) : '★'}</div>
+        <div class="grow"><div class="li-title">${money(r.amount)}</div>
+          <div class="li-sub">${esc(r.courier || 'كل المندوبين')} · ${fmtDate(r.at)} ${fmtTime(r.at)}</div></div>
+        <button class="btn btn-sm btn-ghost" data-del="${r.id}">مسح</button>
+      </div>`).join('') : '<div class="empty small">مفيش تحصيلات مسجلة</div>',
+    onMount(el, close) {
+      el.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+        if (!await confirmBox({ title: 'مسح التحصيل؟', text: 'المبلغ هيرجع لخانة «فلوس مع المندوب» تاني.', ok: 'مسح', danger: true })) return;
+        removeRemittance(b.dataset.del);
+        close(); toast('تم المسح', 'ok'); if (done) done();
+      });
+    },
+  });
+}
+
+function partialSheet(o, done) {
+  sheet({
+    title: 'مرتجع جزئي',
+    body: `<div class="small muted" style="margin-bottom:10px">حدد الكميات اللي رجعت. الفاتورة والمخزون هيتعدّلوا على قدها.</div>
+      ${o.items.map((it, i) => `<div class="row" style="gap:10px;padding:6px 0">
+        <div class="grow"><div class="li-title">${esc(it.name)}</div><div class="li-sub">${it.qty} × ${money(it.price, false)}</div></div>
+        <input class="input" data-q="${i}" inputmode="decimal" placeholder="0" style="max-width:80px;text-align:center">
+      </div>`).join('')}`,
+    foot: `<button class="btn btn-primary btn-block" id="pr-save">تسجيل المرتجع</button>`,
+    onMount(el, close) {
+      el.querySelector('#pr-save').onclick = () => {
+        const qtys = [...el.querySelectorAll('[data-q]')].map((i) => num(i.value));
+        if (!qtys.some((q) => q > 0)) { toast('حدد كمية واحدة على الأقل', 'err'); return; }
+        partialReturn(o.id, qtys);
+        close(); toast('تم تسجيل المرتجع', 'ok'); if (done) done();
+      };
+    },
+  });
 }
