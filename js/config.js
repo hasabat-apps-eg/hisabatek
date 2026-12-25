@@ -32,7 +32,7 @@ export const LICENSE_LIST_URL = 'license/revoked.json';
 // بيعدّ كام مرة اتفتح البرنامج، ومن أنهي بلد (البلد من توقيت الجهاز).
 // مفيش أي بيانات شخصية ولا بيانات عملاء ولا كوكيز: رقم عدّ بس.
 // عشان تقفله: خلي enabled: false — سطر واحد، ومش هيتبعت أي طلب خالص.
-// الأرقام بتتقرأ من صفحة stats.html (الشرح كامل في ANALYTICS.md)
+// إزاي تقرا الأرقام: شوف ANALYTICS.md
 export const ANALYTICS = {
   enabled: true,
   namespace: 'hasabatek-eg-7k3q9m',

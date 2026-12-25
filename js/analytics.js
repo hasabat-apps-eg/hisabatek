@@ -15,7 +15,7 @@ const TIMEOUT = 4000;        // أقصى وقت لأي طلب (مللي ثاني
 const SEEN = 'hb-counted';   // علامة إن الفتحة دي اتعدّت (بتتمسح مع الجلسة)
 
 // توقيت الجهاز → كود الدولة. أي توقيت مش موجود هنا بيتحسب «XX» = دول تانية.
-// القايمة دي لازم تطابق القايمة اللي في stats.html عشان الأرقام تتقري صح.
+// القايمة دي ثابتة: كل بلد فيها ليه عدّاد باسم c-<الكود>، وأي بلد برّاها بيتحسب c-XX.
 const TZ_TO_COUNTRY = {
   'Africa/Cairo': 'EG', 'Africa/Alexandria': 'EG',
   'Asia/Riyadh': 'SA', 'Asia/Dubai': 'AE', 'Asia/Kuwait': 'KW', 'Asia/Qatar': 'QA',
