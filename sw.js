@@ -24,7 +24,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   if (req.mode === 'navigate') {
     // بنخزّن قشرة التطبيق بس (index.html) في مفتاح أوفلاين واحد،
-    // وأي صفحة تانية (زي stats.html) بتتخزن بمفتاحها هي — عشان مفيش صفحة تبوّظ الأوفلاين
+    // وأي صفحة تانية بتتخزن بمفتاحها هي — عشان مفيش صفحة تبوّظ نسخة الأوفلاين
     const shell = /\/$|\/index\.html$/.test(url.pathname);
     e.respondWith(fetch(req).then((r) => {
       if (shell && r.ok) { const cp = r.clone(); caches.open(V).then((c) => c.put('./index.html', cp)); }

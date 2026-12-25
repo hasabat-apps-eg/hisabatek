@@ -87,7 +87,7 @@ export const ANALYTICS = { enabled: true, namespace: '...' };  // عدّاد م�
 
 ## عدّاد مرات الفتح
 
-عدّاد بسيط لمرات فتح البرنامج ومن أنهي بلد، من غير حساب ولا بيانات شخصية. الأرقام في صفحة `stats.html`، والشرح الكامل في [ANALYTICS.md](ANALYTICS.md). للقفل: `ANALYTICS.enabled = false` في `js/config.js`.
+عدّاد بسيط لمرات فتح البرنامج ومن أنهي بلد، من غير حساب ولا بيانات شخصية. طريقة قراءة الأرقام في [ANALYTICS.md](ANALYTICS.md). للقفل: `ANALYTICS.enabled = false` في `js/config.js`.
 
 ## إلغاء كود (revocation)
 
