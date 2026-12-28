@@ -274,7 +274,19 @@ function wireUpdates() {
       action: 'تحديث',
       onAction: () => applyUpdate(),
     });
-    if (again) return;           // اتجرّب مرة في الجلسة دي — مفيش لوب
+    if (again) {
+      // لسه شايف نسخة أقدم بعد محاولة تحديث (مثلاً الكاش اتخزن وقت النشر):
+      // نمسح كاش الملفات الثابتة ونعيد التحميل مرة واحدة. البيانات نفسها
+      // في localStorage، فمفيش أي حاجة بتتأثر.
+      if (!seen.hard) {
+        updMark({ version: u.version, hard: true });
+        setTimeout(async () => {
+          try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
+          applyUpdate('بنكمّل التحديث… بياناتك وحسابك وكل اللي سجلته في أمان');
+        }, 900);
+      }
+      return;                    // مفيش لوب: مرة واحدة بس في الجلسة
+    }
     updMark({ version: u.version });
     // نطلب من الـ service worker يجيب النسخة الجديدة، وبعدها نعيد التحميل مرة واحدة
     if (navigator.serviceWorker) {
