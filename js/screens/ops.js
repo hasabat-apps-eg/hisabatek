@@ -2,7 +2,6 @@
 import { esc, money, n, r2, num, toast, sheet, confirmBox, fmtDate, fmtTime, relDay, dayKey, startOfDay, startOfMonth } from '../util.js';
 import { state, allSalesSorted, createPurchase, addExpense, supplier, supplierBalance, addSupplier, product, priceFor, save, returnFromSale, onlinePending, acceptOnlineSale } from '../store.js';
 import { markOnlineOrder } from '../cloud.js';
-import { L } from '../labels.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { invoiceHTML, printInvoice, shareInvoice } from '../print.js';
@@ -40,7 +39,7 @@ export function invoices(root) {
     </div>` : ''}
     ${freshCount() ? `<div class="kds-status" id="go-kds" style="display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink);cursor:pointer">
       <span><b>${freshCount()}</b> طلب جديد وصل من جهاز تاني أو من المنيو الأونلاين</span>
-      <span class="chip ok">${esc(L().kitchenTitle)} ›</span>
+      ${state().shop.preset === 'clothes' ? '' : '<span class="chip ok">شاشة المطبخ ›</span>'}
     </div>` : ''}
     <div class="search" style="margin-bottom:10px">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>

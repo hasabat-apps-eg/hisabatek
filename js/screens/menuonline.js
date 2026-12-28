@@ -12,7 +12,6 @@ import { state } from '../store.js';
 import { go } from '../nav.js';
 import { isConfigured, isSignedIn, getSession, loadMenuLink, saveMenuLink, setMenuEnabled } from '../cloud.js';
 import { printMenuQR } from '../print.js';
-import { L } from '../labels.js';
 
 let link = null;        // { token, enabled }
 let loading = true;
@@ -93,8 +92,8 @@ function paint(root) {
   root.innerHTML = `
     <div class="page-head"><div>
       <button class="small muted" id="bk">← المزيد</button>
-      <h1>${esc(L().onlineMenu)}</h1>
-      <div class="sub">${esc(L().onlineMenuLead)}</div>
+      <h1>المنيو الأونلاين</h1>
+      <div class="sub">الزبون يمسح كود على الطاولة، يشوف المنيو، ويبعت طلبه</div>
     </div></div>
 
     ${!signedIn ? `<div class="card pad">
@@ -107,18 +106,18 @@ function paint(root) {
       <div class="card pad">
         <div class="row" style="gap:10px;align-items:flex-start">
           <div class="grow">
-            <div class="li-title">${esc(L().onlineMenu)} مفتوح للزباين</div>
-            <div class="li-sub">${on ? 'أي حد عنده اللينك أو الكود يقدر يشوفه ويطلب' : 'اللينك موجود بس الصفحة مقفولة'}</div>
+            <div class="li-title">المنيو مفتوح للزباين</div>
+            <div class="li-sub">${on ? 'أي حد عنده اللينك أو الكود يقدر يشوف المنيو ويطلب' : 'اللينك موجود بس المنيو مقفول'}</div>
           </div>
           <label class="row" style="gap:8px;padding:4px">
             <input type="checkbox" id="sw" style="width:22px;height:22px" ${on ? 'checked' : ''} ${busy ? 'disabled' : ''}>
           </label>
         </div>
-        <div class="hint" style="margin-top:8px">${items.length} ${esc(L().onlineItemWord)} ظاهر · بيتعرض بس ${esc(L().items)} المفعّلة، وبأسعار البيع.</div>
-        ${!items.length ? `<div class="hint" style="color:var(--danger)">مفيش ${esc(L().items)} لسه — ضيفها الأول من تبويب ${esc(L().productsTab)}.</div>` : ''}
+        <div class="hint" style="margin-top:8px">${items.length} صنف ظاهر في المنيو · بيتعرض بس الأصناف المفعّلة، وبأسعار البيع.</div>
+        ${!items.length ? '<div class="hint" style="color:var(--danger)">مفيش أصناف في المنيو لسه — ضيف أطباق الأول من تبويب المنيو.</div>' : ''}
       </div>
 
-      <div class="section-title"><span>اللينك</span></div>
+      <div class="section-title"><span>لينك المنيو</span></div>
       <div class="card pad">
         <div class="row" style="gap:8px">
           <input class="input grow" id="link" readonly value="${esc(url)}" dir="ltr" style="font-size:12.5px">
@@ -145,7 +144,7 @@ function paint(root) {
       <div class="card" style="overflow:hidden">
         <iframe id="prev" src="${esc(url)}" style="width:100%;height:560px;border:0;display:block" loading="lazy" title="معاينة المنيو"></iframe>
       </div>
-      <div class="hint" style="text-align:center">${on ? 'دي المعاينة الحقيقية' : 'المعاينة هتقول «مش متاح» لحد ما تفتحه'}</div>
+      <div class="hint" style="text-align:center">${on ? 'دي المعاينة الحقيقية للمنيو' : 'المعاينة هتقول «المنيو مقفول» لحد ما تفتحه'}</div>
       <div style="height:20px"></div>
     `}`;
 

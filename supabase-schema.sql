@@ -288,8 +288,7 @@ begin
 
   return jsonb_build_object(
     'ok', true,
-    'shop', jsonb_build_object('name', v_name, 'phone', v_phone, 'address', v_addr, 'logo', v_logo,
-                               'kind', coalesce(nullif(v_shop->>'preset', ''), 'restaurant')),
+    'shop', jsonb_build_object('name', v_name, 'phone', v_phone, 'address', v_addr, 'logo', v_logo),
     'items', v_items
   );
 end $$;
