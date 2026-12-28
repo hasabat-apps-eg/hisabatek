@@ -181,7 +181,7 @@ export function kitchenTicketHTML(sale) {
     <div class="tkt-shop">${esc(sh.name)}</div>
     <div class="tkt-ord">طلب <span dir="ltr">#${esc(sale.no)}</span></div>
     <div class="tkt-when">${stampAr(sale.at)}</div>
-    <div class="tkt-line"><span class="tkt-where">${esc(where)}</span><span class="tkt-time">${arNum(fmtTime(sale.at))}</span></div>
+    <div class="tkt-line"><span class="tkt-where">${esc(where)}</span></div>
     ${who ? `<div class="tkt-who">${esc(who)}</div>` : ''}
     ${sale.empName ? `<div class="tkt-who">الموظف: ${esc(sale.empName)}</div>` : ''}
     <div class="tkt-sep"></div>
