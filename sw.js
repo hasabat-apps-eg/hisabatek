@@ -1,4 +1,4 @@
-const V = 'hisabatek-v1.15.1';
+const V = 'hisabatek-v1.15.2';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './css/app.css', './css/print.css',
