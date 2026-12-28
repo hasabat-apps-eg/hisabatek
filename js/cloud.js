@@ -1,35 +1,38 @@
 /* ══════════════════════════════════════════════════════════════
-   الحساب والمزامنة
+   الحساب والمزامنة (نسخة السجلات)
    • تسجيل دخول / حساب جديد بالإيميل وكلمة السر (Supabase Auth)
-   • بيانات كل مستخدم في صفوف خاصة بيه في Supabase (جداول profiles و data_chunks)
-     ومحمية بقواعد Row Level Security: المستخدم بيقرأ ويكتب صفوفه بس.
-   • التطبيق بيفضل شغال من localStorage زي الأول (أوفلاين بالكامل)،
-     والمزامنة بتحصل في الخلفية أول ما النت يرجع.
+   • كل صنف/فاتورة/عميل/مصروف/دفعة سجل لوحده في جدول records
+     بمعرّف مولّد على الجهاز، فجهازين ما بيمسحوش شغل بعض.
+   • مزامنة في الاتجاهين: بنرفع اللي اتغيّر على الجهاز، وبننزّل
+     اللي اتغيّر على السيرفر — أول ما التطبيق يفتح، ولما يرجع
+     للشاشة، وكل شوية وهو مفتوح.
+   • تعارض نفس السجل: الأحدث تعديلاً بيكسب. سجلات مختلفة ما
+     بتلمسش بعضها. الحذف بيتسجّل «شاهدة» عشان مايرجعش تاني.
+   • التطبيق بيفضل شغال من localStorage زي الأول (أوفلاين بالكامل).
    ملاحظة: الترخيص (كود الجهاز والتجربة والتنشيط) مش بيتزامن —
-   كل جهاز ليه تجربته وكوده، عشان الحساب ما يبقاش مفتاح تنشيط مشترك.
+   كل جهاز ليه تجربته وكوده.
    ══════════════════════════════════════════════════════════════ */
-import { state, replaceState, load } from './store.js';
+import { state, replaceState, mergeRemote, applyReset, applyRemoteShop, markAllPending, pendingChanges, markPushed, KINDS } from './store.js';
 import { autoBackup } from './backup.js';
 import { SUPABASE } from './backend-config.js';
 import { createClient } from '../vendor/supabase.js';
 
 const AUTH_KEY = 'hisabatek.auth.v2';
-const SYNC_KEY = 'hisabatek.sync.v2';
-const CHANGE_KEY = 'hisabatek.changedAt.v1';
-const DIRTY_KEY = 'hisabatek.dirty.v1';
+const SYNC_KEY = 'hisabatek.sync.v3';
 
 const URL_ = SUPABASE.url;
 const KEY = SUPABASE.anonKey;
 export const ADMIN_EMAIL = String(SUPABASE.adminEmail || '').toLowerCase();
 
-const KINDS = ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances', 'dayCloses', 'refunds'];
-const CHUNK = 200;      // عدد السجلات في الصف الواحد
+const PULL_OVERLAP_MS = 3000;   // تداخل بسيط في نقطة النزول (الدمج بيتعامل مع التكرار)
+const POLL_MS = 6000;           // كل قد إيه بنسأل السيرفر لو فيه جديد والتطبيق مفتوح
+const BATCH = 200;              // عدد الصفوف في الرفعة الواحدة
 
 let session = null;      // { uid, email }
 let sb = null;
 let status = { mode: 'idle', at: 0, error: '' };  // idle | syncing | ok | offline | error | nosetup
-let internalWrite = false;
 let timer = null;
+let poller = null;
 let syncing = null;
 let booted = false;
 const authListeners = new Set();
@@ -50,12 +53,11 @@ function setStatus(mode, error) {
 export function getStatus() { return status; }
 export function onStatus(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn); }
 
-function syncStore() { return readJSON(SYNC_KEY, { uid: '', lastPulledAt: 0, counts: {}, mergedUid: '' }); }
+function syncStore() {
+  const d = { uid: '', pullAt: '', resetMs: 0, shopMs: 0, shopSig: '', legacy: false, counts: {} };
+  return Object.assign(d, readJSON(SYNC_KEY, {}));
+}
 function saveSyncStore(v) { writeJSON(SYNC_KEY, v); }
-
-export function localChangedAt() { return Number(localStorage.getItem(CHANGE_KEY) || 0); }
-function isDirty() { return localStorage.getItem(DIRTY_KEY) === '1'; }
-function clearDirty() { try { localStorage.removeItem(DIRTY_KEY); } catch (e) {} }
 
 export function isConfigured() { return !!(URL_ && KEY); }
 export function isSignedIn() { return !!session; }
@@ -63,6 +65,14 @@ export function getSession() { return session; }
 export function isAdmin() { return !!(session && session.email && session.email.toLowerCase() === ADMIN_EMAIL && ADMIN_EMAIL); }
 export function onAuth(fn) { authListeners.add(fn); return () => authListeners.delete(fn); }
 function fireAuth() { authListeners.forEach((fn) => { try { fn(session); } catch (e) { console.warn(e); } }); }
+
+function stampOfRec(r) {
+  if (!r) return 0;
+  const t = r.updatedAt || r.at || r.createdAt || r.date || '';
+  const ms = typeof t === 'number' ? t : new Date(t).getTime();
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+function shopEmpty(sh) { return !sh || (!sh.name && !sh.phone && !sh.address && !sh.logo); }
 
 /* ---------------- عميل Supabase ---------------- */
 function client() {
@@ -103,219 +113,104 @@ function arabicError(err) {
   if (/signups? not allowed|signup is disabled/.test(m)) return 'التسجيل مقفول دلوقتي — كلّم خدمة العملاء';
   if (/failed to fetch|networkerror|load failed/.test(m)) return 'مفيش اتصال بالنت — جرّب تاني';
   if (/jwt|token.*expired|refresh.*token/.test(m)) return 'الجلسة انتهت — سجّل دخول تاني';
-  if (/row-level security|permission denied|insufficient privilege/.test(m)) return 'مفيش صلاحية للبيانات دي';
+  if (/row-level security|permission denied|insufficient privilege|does not exist/.test(m)) return 'مفيش صلاحية للبيانات دي';
   if (/user is banned/.test(m)) return 'الحساب ده موقوف. كلّم خدمة العملاء';
+  if (/cannot delete self/.test(m)) return 'مش ممكن تحذف حسابك انت من هنا';
+  if (/not allowed/.test(m)) return 'مش مسموح';
   return 'حصل خطأ — جرّب تاني';
 }
 
-/* ---------------- بناء اللقطة (snapshot) ---------------- */
-function buildSnapshot() {
+/* ---------------- بيانات الحساب (profiles) ---------------- */
+function countsOf(s) {
+  const t = {};
+  for (const k of KINDS) { const arr = Array.isArray(s[k]) ? s[k] : []; t[k] = arr.length; }
+  return t;
+}
+
+function profilePayload() {
   const s = state();
-  const meta = {
-    shop: s.shop || {},
-    counters: s.counters || {},
-    v: s.v || 1,
-    createdAt: s.createdAt || new Date().toISOString(),
-    counts: {},
-    totals: {},
-  };
-  const chunks = {};
-  for (const k of KINDS) {
-    const arr = Array.isArray(s[k]) ? s[k] : [];
-    const parts = [];
-    for (let i = 0; i < arr.length; i += CHUNK) parts.push(arr.slice(i, i + CHUNK));
-    chunks[k] = parts;
-    meta.counts[k] = parts.length;
-    meta.totals[k] = arr.length;
-  }
-  return { meta, chunks };
-}
-
-function isRemoteEmpty(remote) {
-  if (!remote) return true;
-  const meta = remote.meta || {};
-  const shop = meta.shop || {};
-  const hasShop = !!(shop.name || shop.phone);
-  const hasRows = KINDS.some((k) => (remote.chunks[k] || []).length);
-  return !hasShop && !hasRows;
-}
-
-function isLocalEmpty() {
-  const s = state();
-  if (!s) return true;
-  if (s.shop && (s.shop.name || s.shop.phone)) return false;
-  return KINDS.every((k) => !Array.isArray(s[k]) || s[k].length === 0);
-}
-
-/* ---------------- رفع البيانات ---------------- */
-async function push() {
-  const snap = buildSnapshot();
-  const st = syncStore();
-  st.counts = st.counts || {};
-  const uid = session.uid;
-  const now = Date.now();
-
-  const prof = {
-    id: uid,
+  return {
+    id: session.uid,
     email: session.email || '',
-    shop_name: (state().shop && state().shop.name) || '',
-    meta: JSON.stringify(snap.meta),
-    updated_ms: now,
-    updated_at: new Date(now).toISOString(),
+    shop_name: (s.shop && s.shop.name) || '',
+    meta: JSON.stringify({ shop: s.shop || {}, totals: countsOf(s), createdAt: s.createdAt || '' }),
+    updated_ms: Date.now(),
+    updated_at: new Date().toISOString(),
+    shop_ms: Date.now(),
   };
-  const { error: pe } = await client().from('profiles').upsert(prof, { onConflict: 'id' });
-  if (pe) throw new Error(arabicError(pe));
+}
 
+async function fetchProfile(uid) {
+  const { data, error } = await client().from('profiles')
+    .select('id,email,shop_name,blocked,updated_ms,meta,reset_ms,shop_ms,server_touch')
+    .eq('id', uid).maybeSingle();
+  if (error) throw new Error(arabicError(error));
+  return data || null;
+}
+
+async function pushProfile(payload) {
+  const { data, error } = await client().from('profiles').upsert(payload, { onConflict: 'id' }).select('server_touch');
+  if (error) throw new Error(arabicError(error));
+  return data && data[0] ? data[0].server_touch : '';
+}
+
+/* ---------------- رفع السجلات ---------------- */
+async function pushRecords(uid, puts, dels) {
   const rows = [];
-  const newCounts = {};
-  for (const k of KINDS) {
-    const parts = snap.chunks[k];
-    newCounts[k] = parts.length;
-    for (let i = 0; i < parts.length; i++) {
-      rows.push({ user_id: uid, kind: k, idx: i, json: JSON.stringify(parts[i]), n: parts[i].length });
-    }
+  for (const p of puts || []) {
+    rows.push({
+      user_id: uid, kind: p.kind, id: p.id,
+      json: JSON.stringify(p.rec),
+      updated_ms: Number(p.rec && p.rec.updatedAt) || Date.now(),
+      deleted: false, deleted_ms: 0,
+    });
   }
-  if (rows.length) {
-    const { error } = await client().from('data_chunks').upsert(rows, { onConflict: 'user_id,kind,idx' });
+  for (const d of dels || []) {
+    rows.push({ user_id: uid, kind: d.kind, id: d.id, json: '{}', updated_ms: Number(d.ms) || Date.now(), deleted: true, deleted_ms: Number(d.ms) || Date.now() });
+  }
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const part = rows.slice(i, i + BATCH);
+    const { error } = await client().from('records').upsert(part, { onConflict: 'user_id,kind,id' });
     if (error) throw new Error(arabicError(error));
   }
-  // صفوف زيادة من رفع قديم (البيانات قلّت)
-  for (const k of KINDS) {
-    const before = Number(st.counts[k] || 0);
-    const after = newCounts[k];
-    if (before > after) {
-      const { error } = await client().from('data_chunks').delete()
-        .eq('user_id', uid).eq('kind', k).gte('idx', after);
-      if (error) throw new Error(arabicError(error));
-    }
+  return rows.length;
+}
+
+/* ---------------- تنزيل السجلات ---------------- */
+async function pullRecords(uid, st) {
+  let q = client().from('records')
+    .select('kind,id,json,updated_ms,deleted,deleted_ms,server_ms')
+    .eq('user_id', uid)
+    .order('server_ms', { ascending: true })
+    .limit(600);
+  if (st.pullAt) {
+    const from = new Date(new Date(st.pullAt).getTime() - PULL_OVERLAP_MS).toISOString();
+    q = q.gte('server_ms', from);
   }
-
-  clearDirty();
-  st.counts = newCounts;
-  st.uid = uid;
-  st.lastPulledAt = now;
-  st.mergedUid = uid;
-  saveSyncStore(st);
-  return now;
+  const { data, error } = await q;
+  if (error) throw new Error(arabicError(error));
+  return data || [];
 }
 
-/* ---------------- تنزيل البيانات ---------------- */
-async function pull() {
-  const uid = session.uid;
-  const [{ data: prof, error: pe }, { data: rows, error: ce }] = await Promise.all([
-    client().from('profiles').select('id,email,shop_name,blocked,updated_ms,meta').eq('id', uid).maybeSingle(),
-    client().from('data_chunks').select('kind,idx,json').eq('user_id', uid),
-  ]);
-  if (pe) throw new Error(arabicError(pe));
-  if (ce) throw new Error(arabicError(ce));
-  if (!prof) return null;
-  let meta = {};
-  try { meta = JSON.parse(prof.meta || '{}'); } catch (e) { meta = {}; }
-  meta = Object.assign({ shop: {}, counters: {}, counts: {}, totals: {}, createdAt: '' }, meta);
-  const chunks = {};
-  for (const k of KINDS) chunks[k] = [];
-  const seen = {};
-  for (const r of rows || []) {
-    const k = r.kind;
-    if (!chunks[k]) chunks[k] = [];
-    if (seen[k] === undefined) seen[k] = 0;
-    try {
-      const arr = JSON.parse(r.json || '[]');
-      chunks[k].push(...arr);
-    } catch (e) { console.warn('chunk', e); }
-  }
-  return {
-    meta,
-    chunks,
-    updatedAtMs: Number(prof.updated_ms || 0),
-    email: prof.email || '',
-    shopName: prof.shop_name || '',
-    blocked: prof.blocked === true,
-  };
-}
-
-/* ---------------- تحويل البيانات لجوه التطبيق ---------------- */
-function stateFrom(remote) {
-  const cur = state();
-  const next = {
-    v: 1,
-    createdAt: remote.meta.createdAt || new Date().toISOString(),
-    shop: remote.meta.shop || {},
-    counters: remote.meta.counters || {},
-    // الترخيص ملك الجهاز: بيتنقل زي ما هو ومش بيتزامن
-    license: (cur && cur.license) || { deviceId: '', trialStart: null, activatedUntil: null, code: '' },
-  };
-  for (const k of KINDS) next[k] = Array.isArray(remote.chunks[k]) ? remote.chunks[k] : [];
-  return next;
-}
-
-function applyRemote(remote) {
-  internalWrite = true;
+/* ---------------- استيراد بيانات النظام القديم (لقطة واحدة) ---------------- */
+async function importLegacy(uid, st) {
   try {
-    autoBackup(true);           // نسخة أمان على الجهاز قبل أي استبدال
-    replaceState(stateFrom(remote));
-    load();
-  } finally {
-    internalWrite = false;
-  }
-  clearDirty();
-  const st = syncStore();
-  st.lastPulledAt = remote.updatedAtMs || Date.now();
-  st.uid = session.uid;
-  st.mergedUid = session.uid;
-  st.counts = remote.meta.counts || {};
-  saveSyncStore(st);
-}
-
-/* ---------------- دمج أول دخول ---------------- */
-function stampOf(item) {
-  if (!item || typeof item !== 'object') return 0;
-  const t = item.updatedAt || item.at || item.createdAt || item.date || '';
-  const ms = new Date(t).getTime();
-  return Number.isFinite(ms) ? ms : 0;
-}
-function mergeArrays(a, b) {
-  const out = [];
-  const seen = new Map();
-  for (const item of a || []) {
-    const key = item && item.id ? item.id : 'x' + out.length;
-    seen.set(key, out.length);
-    out.push(item);
-  }
-  for (const item of b || []) {
-    const key = item && item.id ? item.id : null;
-    if (key && seen.has(key)) {
-      const at = seen.get(key);
-      if (stampOf(item) > stampOf(out[at])) out[at] = item;
-    } else {
-      out.push(item);
-      if (key) seen.set(key, out.length - 1);
+    const { data, error } = await client().from('data_chunks').select('kind,json').eq('user_id', uid);
+    if (!error && data && data.length) {
+      const rows = [];
+      for (const r of data) {
+        let arr = null;
+        try { arr = JSON.parse(r.json || '[]'); } catch (e) { arr = null; }
+        if (!Array.isArray(arr)) continue;
+        for (const rec of arr) {
+          if (!rec || !rec.id) continue;
+          rows.push({ kind: r.kind, id: rec.id, json: JSON.stringify(rec), updated_ms: stampOfRec(rec), deleted: false });
+        }
+      }
+      if (rows.length) { mergeRemote(rows); markAllPending(); }
     }
-  }
-  return out;
-}
-function mergeShop(local, remote) {
-  const out = Object.assign({}, local || {});
-  const r = remote || {};
-  for (const key of Object.keys(r)) {
-    const rv = r[key];
-    const lv = out[key];
-    const emptyLocal = lv === undefined || lv === '' || lv === null || (Array.isArray(lv) && !lv.length);
-    if (emptyLocal && rv !== '' && rv !== null && rv !== undefined) out[key] = rv;
-  }
-  return out;
-}
-function localStateCopy() {
-  const s = state();
-  const copy = {
-    v: 1,
-    createdAt: s.createdAt || new Date().toISOString(),
-    shop: s.shop,
-    counters: s.counters,
-    license: s.license,
-  };
-  for (const k of KINDS) copy[k] = s[k] || [];
-  return copy;
+  } catch (e) { console.warn('legacy', e); }
+  st = syncStore(); st.legacy = true; saveSyncStore(st);
 }
 
 /* ---------------- المزامنة ---------------- */
@@ -323,67 +218,83 @@ export async function syncNow(opts) {
   const quiet = !!(opts && opts.quiet);
   if (!isConfigured()) { setStatus('nosetup'); return { ok: false, reason: 'nosetup' }; }
   if (!session) return { ok: false, reason: 'signedout' };
-  if (syncing) return syncing;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     setStatus('offline');
     return { ok: false, reason: 'offline' };
   }
+  if (syncing) return syncing;
   if (!quiet) setStatus('syncing');
   syncing = (async () => {
     try {
       const uid = session.uid;
-      const st = syncStore();
+      let st = syncStore();
       if (st.uid !== uid) {
-        st.uid = uid; st.lastPulledAt = 0; st.counts = {}; st.mergedUid = '';
+        st = { uid, pullAt: '', resetMs: 0, shopMs: 0, shopSig: '', legacy: false, counts: {} };
         saveSyncStore(st);
       }
-      const remote = await pull();
-      if (remote && remote.blocked && !isAdmin()) {
+
+      /* 1) الحساب: موقوف؟ حد مسح بياناته من جهاز تاني؟ */
+      let prof = await fetchProfile(uid);
+      if (prof && prof.blocked && !isAdmin()) {
         setStatus('error', 'الحساب موقوف');
         return { ok: false, reason: 'blocked' };
       }
-      if (!remote || isRemoteEmpty(remote)) {
-        // حساب جديد (أو الحساب لسه فاضي): بيانات الجهاز هي اللي تترفع
-        await push();
-        setStatus('ok');
-        return { ok: true, action: 'created' };
+      const serverReset = Number((prof && prof.reset_ms) || 0);
+      if (serverReset > Number(st.resetMs || 0)) {
+        applyReset();                       // الجهاز بيمسح نفسه زي الحساب
+        st = syncStore();
+        st.resetMs = serverReset; st.pullAt = ''; st.shopMs = 0; st.shopSig = JSON.stringify(state().shop || {});
+        saveSyncStore(st);
+        if (prof) prof.meta = '{}';
       }
-      if (isLocalEmpty()) {
-        applyRemote(remote);
-        setStatus('ok');
-        return { ok: true, action: 'downloaded' };
+
+      /* 2) بيانات النظام القديم مرة واحدة */
+      if (!st.legacy) { await importLegacy(uid, st); st = syncStore(); }
+
+      /* 3) بيانات المحل (اسم/عنوان/إعدادات) */
+      let meta = {};
+      try { meta = JSON.parse((prof && prof.meta) || '{}'); } catch (e) { meta = {}; }
+      const rShop = meta.shop || {};
+      const rShopMs = Number((prof && prof.shop_ms) || 0);
+      let shopApplied = false;
+      if (rShopMs > Number(st.shopMs || 0) && !shopEmpty(rShop)) {
+        applyRemoteShop(rShop);
+        st.shopMs = rShopMs;
+        st.shopSig = JSON.stringify(state().shop || {});
+        saveSyncStore(st);
+        shopApplied = true;
       }
-      const changed = localChangedAt();
-      if (!st.mergedUid || st.mergedUid !== uid) {
-        // أول دخول على الجهاز ده: ندمج الاتنين بدل ما نستبدل
-        const local = localStateCopy();
-        const next = stateFrom(remote);
-        next.shop = mergeShop(local.shop, remote.meta.shop);
-        const rc = remote.meta.counters || {};
-        next.counters = {
-          sale: Math.max(Number(local.counters.sale || 1), Number(rc.sale || 1)),
-          purchase: Math.max(Number(local.counters.purchase || 1), Number(rc.purchase || 1)),
-          order: Math.max(Number(local.counters.order || 1), Number(rc.order || 1)),
-        };
-        for (const k of KINDS) next[k] = mergeArrays(local[k], next[k]);
-        internalWrite = true;
-        try { autoBackup(true); replaceState(next); load(); } finally { internalWrite = false; }
-        await push();
-        setStatus('ok');
-        return { ok: true, action: 'merged' };
+
+      /* 4) نزول اللي اتغيّر على السيرفر (قبل الرفع عشان الأحدث يكسب دايماً) */
+      const rows = await pullRecords(uid, st);
+      let merged = 0;
+      if (rows.length) {
+        merged = mergeRemote(rows) ? 1 : 0;
+        let maxMs = 0;
+        for (const r of rows) {
+          const t = r.server_ms ? new Date(r.server_ms).getTime() : 0;
+          if (t > maxMs) maxMs = t;
+        }
+        if (maxMs) { st = syncStore(); st.pullAt = new Date(maxMs).toISOString(); saveSyncStore(st); }
       }
-      if (isDirty() || changed > remote.updatedAtMs) {
-        await push();
-        setStatus('ok');
-        return { ok: true, action: 'uploaded' };
+
+      /* 5) رفع اللي اتغيّر على الجهاز */
+      const pend = pendingChanges();
+      const sig = JSON.stringify(state().shop || {});
+      const shopEdited = !shopApplied && st.shopSig !== sig;
+      if (pend.puts.length || pend.dels.length || shopEdited || !prof) {
+        await pushProfile(profilePayload());
+        st = syncStore();
+        st.shopSig = sig; st.shopMs = Date.now();
+        saveSyncStore(st);
+        if (pend.puts.length || pend.dels.length) {
+          await pushRecords(uid, pend.puts, pend.dels);
+          markPushed(pend.puts, pend.dels);
+        }
       }
-      if (remote.updatedAtMs > st.lastPulledAt) {
-        applyRemote(remote);
-        setStatus('ok');
-        return { ok: true, action: 'downloaded' };
-      }
+
       setStatus('ok');
-      return { ok: true, action: 'none' };
+      return { ok: true, action: merged ? 'downloaded' : (pend.puts.length || pend.dels.length ? 'uploaded' : 'none') };
     } catch (e) {
       setStatus('error', e.message || 'خطأ');
       return { ok: false, reason: 'error', error: e };
@@ -397,14 +308,13 @@ export async function syncNow(opts) {
 export function scheduleSync(delay) {
   if (!session) return;
   clearTimeout(timer);
-  timer = setTimeout(() => { syncNow({ quiet: true }); }, Math.max(500, delay == null ? 2500 : delay));
+  timer = setTimeout(() => { syncNow({ quiet: true }); }, Math.max(400, delay == null ? 1200 : delay));
 }
 
 // بيتنادى مع كل حفظ محلي
 export function markLocalChange() {
-  if (internalWrite) return;
-  try { localStorage.setItem(CHANGE_KEY, String(Date.now())); localStorage.setItem(DIRTY_KEY, '1'); } catch (e) {}
-  scheduleSync(2500);
+  try { localStorage.setItem('hisabatek.changedAt.v1', String(Date.now())); } catch (e) {}
+  scheduleSync(1200);
 }
 
 /* ---------------- الدخول والخروج ---------------- */
@@ -459,22 +369,44 @@ export async function signOut() {
   try { await client().auth.signOut(); } catch (e) {}
   remember(null);
   // نفضّي بيانات المحل من الجهاز (الترخيص بيفضل) عشان الحساب اللي بعده ما يشوفهاش
-  internalWrite = true;
-  try {
-    const s = state();
-    autoBackup(true);
-    replaceState({
-      v: 1, createdAt: new Date().toISOString(),
-      shop: {}, products: [], customers: [], suppliers: [], employees: [], sales: [],
-      purchases: [], payments: [], expenses: [], orders: [], remittances: [], dayCloses: [], refunds: [],
-      counters: { sale: 1, purchase: 1, order: 1 },
-      license: s && s.license,
-    });
-    load();
-  } finally { internalWrite = false; }
-  try { localStorage.setItem(CHANGE_KEY, '0'); } catch (e) {}
-  clearDirty();
-  saveSyncStore({ uid: '', lastPulledAt: 0, counts: {}, mergedUid: '' });
+  autoBackup(true);
+  replaceState({
+    v: 1, createdAt: new Date().toISOString(),
+    shop: {}, products: [], customers: [], suppliers: [], employees: [], sales: [],
+    purchases: [], payments: [], expenses: [], orders: [], remittances: [], dayCloses: [], refunds: [],
+    counters: { sale: 1, purchase: 1, order: 1 },
+    license: state() && state().license,
+  }, { untracked: true });
+  saveSyncStore({ uid: '', pullAt: '', resetMs: 0, shopMs: 0, shopSig: '', legacy: false, counts: {} });
+  return true;
+}
+
+/* ---------------- مسح بيانات الحساب (من السيرفر كمان) ---------------- */
+export async function wipeAccount() {
+  if (!isConfigured()) throw new Error('الحسابات مش متظبطة');
+  if (!session) throw new Error('مش داخل بحساب');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('محتاج نت عشان البيانات تتمسح من حسابك على السيرفر كمان');
+  }
+  const uid = session.uid;
+  const ms = Date.now();
+  let e = (await client().from('records').delete().eq('user_id', uid)).error;
+  if (e) throw new Error(arabicError(e));
+  e = (await client().from('data_chunks').delete().eq('user_id', uid)).error;
+  if (e) throw new Error(arabicError(e));
+  const upd = await client().from('profiles')
+    .update({ reset_ms: ms, meta: '{}', shop_name: '', updated_ms: ms, shop_ms: ms, updated_at: new Date(ms).toISOString() })
+    .eq('id', uid).select('server_touch');
+  if (upd.error) throw new Error(arabicError(upd.error));
+  const touch = upd.data && upd.data[0] ? upd.data[0].server_touch : '';
+  applyReset();
+  saveSyncStore({
+    uid,
+    pullAt: touch || new Date(ms).toISOString(),
+    resetMs: ms, shopMs: ms, shopSig: JSON.stringify(state().shop || {}),
+    legacy: true, counts: {},
+  });
+  setStatus('ok');
   return true;
 }
 
@@ -489,7 +421,7 @@ export async function adminList() {
   return (data || []).map((p) => {
     let meta = {};
     try { meta = JSON.parse(p.meta || '{}'); } catch (e) {}
-    const totals = meta.totals || meta.counts || {};
+    const totals = meta.totals || {};
     return {
       uid: p.id,
       email: p.email || '',
@@ -509,7 +441,26 @@ export async function adminSetBlocked(uid, blocked) {
   return true;
 }
 
+// حذف حساب نهائي: بياناته وسجلاته وحساب الدخول نفسه
+export async function adminDeleteAccount(uid) {
+  if (!isAdmin()) throw new Error('مش مسموح');
+  if (session && session.uid === uid) throw new Error('مش ممكن تحذف حسابك انت من هنا');
+  const { error } = await client().rpc('delete_account', { target: uid });
+  if (error) throw new Error(arabicError(error));
+  return true;
+}
+
 /* ---------------- التشغيل ---------------- */
+function startPolling() {
+  if (poller) return;
+  poller = setInterval(() => {
+    if (!session) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    syncNow({ quiet: true });
+  }, POLL_MS);
+}
+
 export function initCloud() {
   if (booted) return;
   booted = true;
@@ -525,19 +476,19 @@ export function initCloud() {
     const s = data && data.session;
     if (s && s.user) {
       if (!session || session.uid !== s.user.id) remember(s);
-      scheduleSync(1500);
+      scheduleSync(600);
+      startPolling();
     } else if (session) {
       remember(null);
     }
   }).catch(() => {});
 
-  window.addEventListener('online', () => { if (session) scheduleSync(1200); });
+  window.addEventListener('online', () => { if (session) { setStatus('idle'); scheduleSync(400); } });
   window.addEventListener('offline', () => setStatus('offline'));
+  // رجوع التطبيق للشاشة أو التركيز: نسحب كل جديد فوراً
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && session) scheduleSync(1500);
+    if (document.visibilityState === 'visible' && session) scheduleSync(400);
   });
-  setInterval(() => {
-    if (session && navigator.onLine !== false && (isDirty() || localChangedAt() > syncStore().lastPulledAt)) syncNow({ quiet: true });
-  }, 120000);
-  if (session) scheduleSync(2500);
+  window.addEventListener('focus', () => { if (session) scheduleSync(600); });
+  if (session) { scheduleSync(800); startPolling(); }
 }

@@ -3,9 +3,72 @@ import { r2, n, uid, startOfDay, startOfMonth, dayKey, monthKey } from './util.j
 
 const KEY = 'hisabatek.data.v1';
 const SETTINGS_KEY = 'hisabatek.prefs.v1';
+const DEV_KEY = 'hisabatek.device.v1';
+const PEND_KEY = 'hisabatek.pending.v1';
+const TRACK_KEY = 'hisabatek.tracked.v1';
 
 let S = null;
 const listeners = new Set();
+
+/* ══════════════════════════════════════════════════════════════
+   مزامنة السجلات: كل صنف/فاتورة/عميل/مصروف سجل لوحده بمعرّف
+   مولّد على الجهاز، وكل تعديل بياخد وقت (updatedAt) عشان الأحدث
+   يكسب. الحذف بيتسجّل «شاهدة» (tombstone) عشان مايرجعش تاني.
+   ══════════════════════════════════════════════════════════════ */
+export const KINDS = ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances', 'dayCloses', 'refunds'];
+
+// كود الجهاز: ٣ حروف/أرقام بتتولد مرة واحدة وبتبقى بادئة أرقام الفواتير
+// عشان جهازين ما يطلعوش نفس رقم الفاتورة أبداً
+export function deviceCode() {
+  try {
+    let c = localStorage.getItem(DEV_KEY);
+    if (!c || !/^[A-Z0-9]{3}$/.test(c)) {
+      const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      c = '';
+      for (let i = 0; i < 3; i++) c += A[Math.floor(Math.random() * A.length)];
+      localStorage.setItem(DEV_KEY, c);
+    }
+    return c;
+  } catch (e) { return 'AAA'; }
+}
+
+const rkey = (kind, id) => kind + '|' + id;
+function readPending() {
+  try { const raw = localStorage.getItem(PEND_KEY); const p = raw ? JSON.parse(raw) : null; return p && Array.isArray(p.puts) && Array.isArray(p.dels) ? p : { puts: [], dels: [] }; }
+  catch (e) { return { puts: [], dels: [] }; }
+}
+function writePending(p) { try { localStorage.setItem(PEND_KEY, JSON.stringify(p)); } catch (e) {} }
+function clearPending() { writePending({ puts: [], dels: [] }); }
+
+export function pendingCount() { const p = readPending(); return p.puts.length + p.dels.length; }
+
+// التغييرات اللي لسه ما اترفعتش للسرور
+export function pendingChanges() {
+  const p = readPending();
+  const puts = [];
+  for (const k of p.puts) {
+    const i = k.indexOf('|');
+    const kind = k.slice(0, i), id = k.slice(i + 1);
+    const rec = (S[kind] || []).find((r) => r.id === id);
+    if (rec) puts.push({ kind, id, rec });
+  }
+  return { puts, dels: p.dels.slice() };
+}
+
+export function markPushed(puts, dels) {
+  const p = readPending();
+  const done = new Set((puts || []).map((x) => rkey(x.kind, x.id)));
+  const ddone = new Set((dels || []).map((x) => rkey(x.kind, x.id) + '|' + x.ms));
+  p.puts = p.puts.filter((k) => !done.has(k));
+  p.dels = p.dels.filter((d) => !ddone.has(rkey(d.kind, d.id) + '|' + d.ms));
+  writePending(p);
+}
+
+function snapshot() {
+  const m = new Map();
+  for (const k of KINDS) for (const r of S[k] || []) m.set(rkey(k, r.id), JSON.stringify(r));
+  return m;
+}
 
 export function freshState() {
   return {
@@ -22,18 +85,60 @@ export function freshState() {
   };
 }
 
+function stampOfRec(r) {
+  if (!r) return 0;
+  const t = r.updatedAt || r.at || r.createdAt || r.date || '';
+  const ms = typeof t === 'number' ? t : new Date(t).getTime();
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
+// الرصيد اللي جاي من الحركة (فواتير - مشتريات - أوردرات محجوزة)
+function ledgerDelta(d) {
+  const m = new Map();
+  const add = (pid, q) => { if (!pid) return; m.set(pid, (m.get(pid) || 0) + q); };
+  for (const s of d.sales || []) for (const it of s.items || []) add(it.pid, -n(it.qty));
+  for (const b of d.purchases || []) for (const it of b.items || []) add(it.pid, n(it.qty));
+  for (const o of d.orders || []) {
+    if (!o || o.status === 'returned' || o.status === 'canceled' || o.saleId) continue;
+    for (const it of o.items || []) add(it.pid, -n(it.qty));
+  }
+  return m;
+}
+
 function migrate(data) {
   const base = freshState();
   const d = Object.assign({}, base, data || {});
   d.shop = Object.assign({}, base.shop, data && data.shop);
   d.counters = Object.assign({}, base.counters, data && data.counters);
   d.license = Object.assign({}, base.license, data && data.license);
-  ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances', 'dayCloses', 'refunds'].forEach((k) => {
+  KINDS.forEach((k) => {
     if (!Array.isArray(d[k])) d[k] = [];
   });
+  // كل سجل بياخد وقت تعديل، وكل صنف بياخد رصيد افتتاحي ثابت
+  // (المخزون بقى محسوب من الحركة: افتتاحي + مشتريات − بيع − محجوز)
+  const need = d.products.filter((p) => p.stock0 === undefined || p.stock0 === null);
+  if (need.length) {
+    const delta = ledgerDelta(d);
+    for (const p of need) p.stock0 = r2(n(p.stock) - (delta.get(p.id) || 0));
+  }
+  for (const k of KINDS) for (const r of d[k]) if (!r.updatedAt) r.updatedAt = stampOfRec(r) || Date.now();
   d.v = 1;
   return d;
 }
+
+let track = new Map();   // آخر نسخة اترفعت/اتعرفت لكل سجل
+
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(S));
+  } catch (e) {
+    console.error('تعذر الحفظ', e);
+    alert('مش قادر أحفظ البيانات. مساحة التخزين على الجهاز ممكن تكون اتملت.');
+    throw e;
+  }
+}
+
+function notify() { listeners.forEach((fn) => { try { fn(); } catch (err) { console.warn(err); } }); }
 
 export function load() {
   try {
@@ -43,28 +148,159 @@ export function load() {
     console.warn('تعذر قراءة البيانات', e);
     S = freshState();
   }
+  track = snapshot();
+  // أول تشغيل بعد تحديث المزامنة: كل السجلات المحلية تترفع مرة واحدة
+  let first = false;
+  try { first = !localStorage.getItem(TRACK_KEY); } catch (e) {}
+  if (first) {
+    const p = readPending();
+    const set = new Set(p.puts);
+    for (const k of KINDS) for (const r of S[k] || []) set.add(rkey(k, r.id));
+    writePending({ puts: [...set], dels: p.dels });
+    try { localStorage.setItem(TRACK_KEY, '1'); } catch (e) {}
+  }
   return S;
 }
 
 export function state() { return S; }
 
-export function save() {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(S));
-  } catch (e) {
-    console.error('تعذر الحفظ', e);
-    alert('مش قادر أحفظ البيانات. مساحة التخزين على الجهاز ممكن تكون اتملت.');
-    throw e;
+// المخزون محسوب من الحركة مش مخزّن كرقم بيتنافس عليه الأجهزة
+export function recomputeStock() {
+  if (!S) return;
+  const delta = ledgerDelta(S);
+  for (const p of S.products || []) {
+    const base = n(p.stock0);
+    p.stock = r2(base + (delta.get(p.id) || 0));
   }
-  listeners.forEach((fn) => { try { fn(); } catch (err) { console.warn(err); } });
+}
+
+// تعديل المخزون بإيد المستخدم: بنحوّله لرصيد افتتاحي جديد
+function setStock0FromTarget(p, target) {
+  const delta = ledgerDelta(S).get(p.id) || 0;
+  p.stock0 = r2(n(target) - delta);
+  p.stock = r2(n(p.stock0) + delta);
+}
+
+function trackDiff() {
+  const now = Date.now();
+  const p = readPending();
+  const puts = new Set(p.puts);
+  const dels = p.dels.slice();
+  const next = new Map();
+  for (const k of KINDS) {
+    for (const r of S[k] || []) {
+      const kk = rkey(k, r.id);
+      const prev = track.get(kk);
+      let cur = JSON.stringify(r);
+      if (prev !== cur) {
+        r.updatedAt = now;
+        cur = JSON.stringify(r);
+        if (prev !== cur) puts.add(kk);
+      }
+      next.set(kk, cur);
+    }
+  }
+  for (const kk of track.keys()) {
+    if (next.has(kk)) continue;
+    const i = kk.indexOf('|');
+    dels.push({ kind: kk.slice(0, i), id: kk.slice(i + 1), ms: now });
+  }
+  track = next;
+  writePending({ puts: [...puts], dels });
+}
+
+export function save() {
+  recomputeStock();
+  trackDiff();
+  persist();
+  notify();
   return S;
 }
 
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-export function replaceState(next) {
+export function replaceState(next, opts) {
   S = migrate(next);
+  if (opts && opts.untracked) { track = snapshot(); clearPending(); }
   save();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   دمج تغييرات جهاز تاني: الأحدث لكل سجل بيكسب، والسجلات
+   المختلفة ما بتلمسش بعضها، والحذف بييجي كشاهدة.
+   ══════════════════════════════════════════════════════════════ */
+export function mergeRemote(rows) {
+  if (!S) load();
+  let changed = false;
+  for (const row of rows || []) {
+    const kind = row.kind;
+    if (KINDS.indexOf(kind) < 0) continue;
+    const arr = S[kind];
+    const ms = Number(row.updated_ms || 0);
+    const i = arr.findIndex((r) => r.id === row.id);
+    if (row.deleted) {
+      if (i >= 0 && Number(arr[i].updatedAt || 0) <= ms) { arr.splice(i, 1); changed = true; }
+      continue;
+    }
+    let rec = null;
+    try { rec = JSON.parse(row.json || '{}'); } catch (e) { rec = null; }
+    if (!rec || !rec.id) continue;
+    if (i >= 0) {
+      const localMs = Number(arr[i].updatedAt || 0);
+      const localJson = JSON.stringify(arr[i]);
+      const remoteJson = JSON.stringify(rec);
+      // الأحدث يكسب، ولو الاتنين في نفس المللي ثانية بنفصل بمقارنة ثابتة
+      // عشان الجهازين يوصلوا لنفس النتيجة
+      const remoteWins = ms > localMs || (ms === localMs && remoteJson > localJson);
+      if (remoteWins) { arr[i] = rec; changed = true; }
+      else if (localMs > ms || (localMs === ms && localJson > remoteJson)) {
+        // نسختنا أحدث: نرفعها تاني عشان السيرفر ياخد الأحدث
+        const p = readPending();
+        const kk = rkey(kind, rec.id);
+        if (p.puts.indexOf(kk) < 0) { p.puts.push(kk); writePending(p); }
+      }
+    } else {
+      arr.push(rec);
+      changed = true;
+    }
+  }
+  if (changed) {
+    recomputeStock();
+    track = snapshot();
+    persist();
+    notify();
+  }
+  return changed;
+}
+
+// مسح محلي بعد ما الحساب يتمسح من السيرفر (أو حد مسحه من جهاز تاني)
+export function applyReset() {
+  const lic = S && S.license;
+  const fresh = freshState();
+  if (lic) fresh.license = lic;
+  S = fresh;
+  track = snapshot();
+  clearPending();
+  persist();
+  notify();
+  return S;
+}
+
+// بيانات المحل (اسم/عنوان/إعدادات) بتيجي من السيرفر بحالتها
+// كل السجلات المحلية تترفع تاني (بعد استيراد بيانات قديمة مثلاً)
+export function markAllPending() {
+  const p = readPending();
+  const set = new Set(p.puts);
+  for (const k of KINDS) for (const r of S[k] || []) set.add(rkey(k, r.id));
+  writePending({ puts: [...set], dels: p.dels });
+}
+
+export function applyRemoteShop(shop) {
+  if (!shop || typeof shop !== 'object') return false;
+  S.shop = Object.assign({}, S.shop, shop);
+  persist();
+  notify();
+  return true;
 }
 
 export function prefs() {
@@ -102,11 +338,18 @@ export function addProduct(data) {
     id: uid('p_'), name: '', unit: 'قطعة', cost: 0, wholesale: 0, price: 0, barcode: '',
     cat: '', stock: 0, lowStock: n(S.shop.lowStock) || 5, variants: [], active: 1, createdAt: new Date().toISOString(),
   }, data);
+  p.stock0 = n(data && data.stock != null ? data.stock : 0);
+  p.stock = p.stock0;
   S.products.push(p); save(); return p;
 }
 export function updateProduct(id, patch) {
   const p = product(id); if (!p) return;
-  Object.assign(p, patch); save(); return p;
+  const target = Object.prototype.hasOwnProperty.call(patch, 'stock') ? n(patch.stock) : null;
+  const rest = Object.assign({}, patch);
+  delete rest.stock;
+  Object.assign(p, rest);
+  if (target !== null) setStock0FromTarget(p, target);
+  save(); return p;
 }
 export function deleteProduct(id) {
   S.products = S.products.filter((p) => p.id !== id); save();
@@ -202,9 +445,17 @@ export function lowStockList() {
 }
 
 /* ---------------- sales ---------------- */
-export function nextSaleNo() { const no = n(S.counters.sale) || 1; return no; }
-export function nextPurchaseNo() { const no = n(S.counters.purchase) || 1; return no; }
-export function nextOrderNo() { const no = n(S.counters.order) || 1; return no; }
+// رقم الفاتورة: بادئة الجهاز + عدّاد الجهاز، فمستحيل جهازين
+// يطلعوا نفس الرقم لفواتير مختلفة
+function takeNo(kind) {
+  const c = S.counters || (S.counters = { sale: 1, purchase: 1, order: 1 });
+  const k = n(c[kind]) || 1;
+  c[kind] = k + 1;
+  return deviceCode() + '-' + k;
+}
+export function nextSaleNo() { return deviceCode() + '-' + (n(S.counters.sale) || 1); }
+export function nextPurchaseNo() { return deviceCode() + '-' + (n(S.counters.purchase) || 1); }
+export function nextOrderNo() { return deviceCode() + '-' + (n(S.counters.order) || 1); }
 
 /* ---------------- الأوردرات (شحن) ---------------- */
 export const ORDER_STATUS = {
@@ -218,7 +469,7 @@ export const ORDER_STATUS = {
 export function order(id) { return S.orders.find((o) => o.id === id); }
 
 export function createOrder(data) {
-  const no = nextOrderNo();
+  const no = takeNo('order');
   const o = Object.assign({
     id: uid('o_'), no, at: new Date().toISOString(), customerName: '', phone: '', address: '',
     items: [], shipping: 0, method: 'cod', courier: '', tracking: '', status: 'new', saleId: '', note: '',
@@ -229,7 +480,6 @@ export function createOrder(data) {
     if (p) p.stock = r2(n(p.stock) - n(it.qty));
   }
   S.orders.push(o);
-  S.counters.order = no + 1;
   save();
   return o;
 }
@@ -286,10 +536,9 @@ export function orderStats() {
 }
 
 export function createSale(sale) {
-  const no = nextSaleNo();
+  const no = takeNo('sale');
   const s = Object.assign({ id: uid('s_'), no, at: new Date().toISOString(), method: 'cash', cid: '', paid: 0, disc: 0, note: '', table: '' }, sale);
   S.sales.push(s);
-  S.counters.sale = no + 1;
   // خصم المخزون
   for (const it of s.items) {
     const p = product(it.pid);
@@ -300,10 +549,9 @@ export function createSale(sale) {
 }
 
 export function createPurchase(pur) {
-  const no = nextPurchaseNo();
+  const no = takeNo('purchase');
   const p = Object.assign({ id: uid('b_'), no, at: new Date().toISOString(), sid: '', paid: 0, note: '' }, pur);
   S.purchases.push(p);
-  S.counters.purchase = no + 1;
   for (const it of p.items) {
     const prod = product(it.pid);
     if (prod) {
