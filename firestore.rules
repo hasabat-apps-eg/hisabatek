@@ -1,1 +1,30 @@
+rules_version = '2';
 
+// قواعد Firestore لحسابات حساباتك
+// كل مستخدم بيقرأ ويكتب بياناته بس، وصاحب التطبيق بيشوف كل الحسابات ويقدر يوقف حساب.
+// طريقة التركيب: Firebase Console ← Firestore Database ← Rules ← الصق ده ← Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == 'gamalabdalrhman71@gmail.com';
+    }
+
+    // مستند الحساب: بيانات المحل والعدادات وحالة الإيقاف
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && request.resource.data.blocked == false;
+      // المستخدم ما يقدرش يغيّر حالة الإيقاف بتاعته
+      allow update: if isAdmin() || (isOwner(uid) && request.resource.data.blocked == resource.data.blocked);
+      allow delete: if isAdmin();
+
+      // باقي البيانات مقسّمة على مستندات صغيرة (أصناف، فواتير، عملاء…)
+      match /chunks/{chunkId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if isOwner(uid) || isAdmin();
+      }
+    }
+  }
+}
