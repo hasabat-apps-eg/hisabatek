@@ -40,5 +40,5 @@ export const ANALYTICS = {
 
 // ── الإصدار ──────────────────────────────────────────────────
 // لازم يطابق version.json في نفس الإصدار
-export const APP_VERSION = '1.9.2';
+export const APP_VERSION = '1.9.3';
 export const VERSION_URL = 'version.json';

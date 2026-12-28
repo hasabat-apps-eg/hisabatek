@@ -25,6 +25,11 @@ const token = (() => {
 })();
 
 let menu = null;        // { shop:{...}, items:[...] }
+const W = { menu: 'المنيو', item: 'صنف' };   // بتتغيّر حسب نوع النشاط
+function words() {
+  const clothes = !!(menu && menu.shop && menu.shop.kind === 'clothes');
+  return clothes ? { menu: 'الكتالوج', item: 'منتج' } : { menu: 'المنيو', item: 'صنف' };
+}
 let cart = {};          // pid|var -> {pid,name,price,qty,var}
 let meta = { note: '', table: '', name: '', phone: '', addr: '' };
 let otype = 'dine';
@@ -61,6 +66,8 @@ function cats() {
 
 function renderMenu(errMsg) {
   const shop = (menu && menu.shop) || {};
+  const w = words();
+  if (shop.name) document.title = w.menu + ' — ' + shop.name;
   const hero = $('#hero');
   hero.innerHTML = `${shop.logo ? `<img src="${esc(shop.logo)}" alt="">` : `<div class="ph">${esc((shop.name || 'م').slice(0, 1))}</div>`}
     <div><h1>${esc(shop.name || 'المنيو')}</h1>
@@ -68,8 +75,8 @@ function renderMenu(errMsg) {
 
   if (!items().length) {
     $('#body').innerHTML = `<div class="card center" style="margin-top:14px">
-      <div class="t">المنيو فاضي دلوقتي</div>
-      <div class="s">${errMsg ? esc(errMsg) : 'المحل لسه مضيفش أصناف.'}</div>
+      <div class="t">${esc(w.menu)} فاضي دلوقتي</div>
+      <div class="s">${errMsg ? esc(errMsg) : 'المحل لسه مضيفش حاجة.'}</div>
       <button class="btn soft" style="margin-top:14px" onclick="location.reload()">جرّب تاني</button></div>`;
     return;
   }
@@ -177,7 +184,7 @@ function paint() {
   bar.style.display = '';
   $('#c-count').textContent = count();
   $('#c-total').textContent = money(total());
-  $('#c-lbl').textContent = count() ? count() + ' صنف في السلة' : 'السلة فاضية';
+  $('#c-lbl').textContent = count() ? count() + ' ' + words().item + ' في السلة' : 'السلة فاضية';
   document.querySelectorAll('.item[data-p]').forEach((el) => {
     const pid = el.dataset.p;
     const it = items().find((x) => x.pid === pid);
@@ -394,7 +401,7 @@ async function boot() {
     if (!menu) {
       $('#body').innerHTML = `<div class="card center" style="margin-top:14px">
         <div class="t">النت ضعيف</div>
-        <div class="s">مش قادرين نجيب المنيو دلوقتي.</div>
+        <div class="s">مش قادرين نجيب الصفحة دلوقتي.</div>
         <button class="btn soft" style="margin-top:14px" onclick="location.reload()">جرّب تاني</button></div>`;
     }
   }

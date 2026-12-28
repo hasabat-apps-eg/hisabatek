@@ -11,6 +11,7 @@ import { current } from '../nav.js';
 import { printKitchenTicket } from '../print.js';
 import { isFresh, soundOn, setSound, onArrival, freshCount } from '../live.js';
 import { getStatus, isConfigured, isSignedIn } from '../cloud.js';
+import { L } from '../labels.js';
 
 let view = 'queue';     // queue | done
 let tick = null;
@@ -87,7 +88,7 @@ export function render(root) {
 
   root.innerHTML = `
     <div class="page-head">
-      <div><h1>طلبات المطبخ</h1>
+      <div><h1>${esc(L().kitchenTitle)}</h1>
         <div class="sub">${q.length} طلب في الانتظار${freshN ? ' · ' + freshN + ' جديد' : ''}</div></div>
       <button class="btn ${sound ? 'btn-soft' : 'btn-ghost'} btn-sm" id="kds-sound">
         <svg viewBox="0 0 24 24">${sound
@@ -109,7 +110,7 @@ export function render(root) {
       : `<div class="card empty">
           <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1v-9.5Z"/></svg>
           <div style="font-weight:600;color:var(--ink2)">${view === 'done' ? 'مفيش طلبات خلصت النهاردة' : 'مفيش طلبات في الانتظار'}</div>
-          <div class="small muted" style="margin-top:6px">${view === 'done' ? '' : 'أي طلب يتعمل على جهاز الكاشير هيظهر هنا لوحده.'}</div>
+          <div class="small muted" style="margin-top:6px">${view === 'done' ? '' : 'أي طلب يتعمل على جهاز الكاشير أو من الأونلاين هيظهر هنا لوحده.'}</div>
         </div>`}
     <div class="kds-hint">${sound ? '' : 'اضغط «تشغيل الصوت» مرة واحدة عشان تسمع نغمة لما يوصل طلب جديد — المتصفح بيمنع الصوت قبل أول لمسة.'}</div>
     <div style="height:18px"></div>

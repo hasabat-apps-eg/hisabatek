@@ -79,8 +79,8 @@ function hub(root) {
       ${row(I.cart, 'المشتريات', 'شراء بضاعة وتحديث التكلفة', '', 'data-go="/purchases"')}
       ${row(I.up, 'المصاريف', 'إيجار، كهرباء، مرتبات', '', 'data-go="/expenses"')}
       ${row(I.inv, 'تقفيل اليوم', 'المتوقع في الدرج مقابل اللي عدّيته', '', 'data-go="/close"')}
-      ${state().shop.preset === 'clothes' ? '' : row(I.fire, 'طلبات المطبخ', 'شاشة جهاز المطبخ — الطلبات بتيجي لوحدها وتتطبع', '', 'data-go="/kitchen"', 'more.kitchen')}
-      ${state().shop.preset === 'clothes' ? '' : row(I.qr, 'المنيو الأونلاين', 'كود QR على الطاولة — الزبون يطلب من موبايله', '', 'data-go="/menu-online"', 'more.menu-online')}
+      ${row(I.fire, L().kitchenTitle, L().kitchenSub, '', 'data-go="/kitchen"', 'more.kitchen')}
+      ${row(I.qr, L().onlineMenu, L().onlineMenuSub, '', 'data-go="/menu-online"', 'more.menu-online')}
       ${row(I.truck, 'الأوردرات والشحن', 'طلبات العملاء والمندوبين', '', 'data-go="/orders"')}
     </div>
 
