@@ -149,6 +149,49 @@ export function invoiceText(sale) {
   ].filter(Boolean).join('\n');
 }
 
+/* ══════════════════════════════════════════════════════════════
+   تيكيت المطبخ — ٨٠ مم، من غير أسعار: رقم الطلب كبير،
+   الأصناف والكميات، الملاحظة، الوقت، والطاولة أو العميل
+   ══════════════════════════════════════════════════════════════ */
+export function kitchenTicketHTML(sale) {
+  const sh = shopHead();
+  const rows = (sale.items || []).map((it) => ({
+    name: it.varLabel ? `${it.name} — ${it.varLabel}` : it.name,
+    qty: Number(it.qty) || 0,
+  }));
+  const where = sale.otype === 'delivery'
+    ? 'دليفري'
+    : (sale.table ? `طاولة ${sale.table}` : 'صالة');
+  const who = sale.otype === 'delivery' ? (sale.dName || sale.customerName || '') : (sale.customerName || '');
+  return `<div class="tkt" dir="rtl">
+    <div class="tkt-shop">${esc(sh.name)}</div>
+    <div class="tkt-ord">طلب <span dir="ltr">#${esc(sale.no)}</span></div>
+    <div class="tkt-line"><span class="tkt-where">${esc(where)}</span><span class="tkt-time">${fmtTime(sale.at)}</span></div>
+    ${who ? `<div class="tkt-who">${esc(who)}</div>` : ''}
+    ${sale.empName ? `<div class="tkt-who">الموظف: ${esc(sale.empName)}</div>` : ''}
+    <div class="tkt-sep"></div>
+    <div class="tkt-items">
+      ${rows.map((r) => `<div class="tkt-item"><span class="tkt-q">${r.qty}×</span><span class="tkt-n">${esc(r.name)}</span></div>`).join('') || '<div class="tkt-item">—</div>'}
+    </div>
+    ${sale.note ? `<div class="tkt-sep"></div><div class="tkt-note">ملاحظة: ${esc(sale.note)}</div>` : ''}
+    <div class="tkt-sep"></div>
+    <div class="tkt-foot">${fmtDate(sale.at)} · حساباتك</div>
+  </div>`;
+}
+
+export function printKitchenTicket(sale) {
+  const root = document.getElementById('print-root');
+  let st = document.getElementById('page-rule');
+  if (!st) { st = document.createElement('style'); st.id = 'page-rule'; document.head.appendChild(st); }
+  st.textContent = '@page{size:80mm 297mm;margin:0}';
+  root.innerHTML = kitchenTicketHTML(sale);
+  document.body.classList.add('printing');
+  const cleanup = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => { window.print(); }, 60);
+  setTimeout(cleanup, 4000);
+}
+
 export function printInvoice(sale, layout = 'a4') {
   const root = document.getElementById('print-root');
   let st = document.getElementById('page-rule');
