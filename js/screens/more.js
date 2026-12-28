@@ -14,7 +14,8 @@ import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
 import { cashierOn, hasCashierCode, setCashierCode, verifyCashierCode, turnOffCashier, turnOnCashier, applyCashierClass } from '../cashier.js';
 import { exportBackup, readBackupFile, autoList, restoreAuto, autoBackup } from '../backup.js';
-import { getSession, isAdmin, syncText, isConfigured } from '../cloud.js';
+import { getSession, isAdmin, isConfigured } from '../cloud.js';
+import { syncText } from './account.js';
 
 export function render(root, route) {
   if (route.name === 'settings') return settings(root);
