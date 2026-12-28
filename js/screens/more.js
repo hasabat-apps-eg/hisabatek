@@ -14,7 +14,7 @@ import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
 import { cashierOn, hasCashierCode, setCashierCode, verifyCashierCode, turnOffCashier, turnOnCashier, applyCashierClass } from '../cashier.js';
 import { exportBackup, readBackupFile, autoList, restoreAuto, autoBackup } from '../backup.js';
-import { getSession, isAdmin, isConfigured } from '../cloud.js';
+import { getSession, isAdmin, isConfigured, wipeAccount } from '../cloud.js';
 import { syncText } from './account.js';
 
 export function render(root, route) {
@@ -367,13 +367,22 @@ function settings(root) {
     save(); toast('تم الحفظ', 'ok'); go('/more');
   };
   root.querySelector('#st-reset').onclick = async () => {
-    if (!await confirmBox({ title: 'مسح كل البيانات؟', text: 'هيتم مسح الأصناف والفواتير والعملاء نهائياً. اعمل نسخة احتياطية الأول.', ok: 'مسح الكل', danger: true })) return;
-    const dev = state().license;
-    const fresh = freshState();
-    fresh.license = dev;
-    replaceState(fresh);
+    const signedIn = !!(isConfigured() && getSession());
+    const ok = await confirmBox(signedIn
+      ? { title: 'مسح كل البيانات؟', text: 'هيتم مسح الأصناف والفواتير والعملاء نهائياً من الجهاز ومن حسابك على السيرفر كمان — يعني من كل الأجهزة اللي داخلة بالحساب، ومش هترجع مع المزامنة. اعمل نسخة احتياطية الأول.', ok: 'مسح الكل', danger: true }
+      : { title: 'مسح كل البيانات؟', text: 'هيتم مسح الأصناف والفواتير والعملاء نهائياً. اعمل نسخة احتياطية الأول.', ok: 'مسح الكل', danger: true });
+    if (!ok) return;
+    if (signedIn) {
+      try { await wipeAccount(); }
+      catch (e) { toast(e.message || 'ما قدرتش أمسح البيانات من الحساب', 'err'); return; }
+    } else {
+      const fresh = freshState();
+      fresh.license = state().license;
+      replaceState(fresh, { untracked: true });
+    }
     setPref('onboarded', false);
     go('/setup');
+    toast(signedIn ? 'اتمسح من الحساب ومن الجهاز' : 'اتمسح من الجهاز', 'ok');
   };
 }
 

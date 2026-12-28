@@ -1,5 +1,5 @@
 // الحساب: تسجيل الدخول، إنشاء حساب، حالة المزامنة، ولوحة إدارة الحسابات
-import { esc, h, toast, fmtDate, fmtTime } from '../util.js';
+import { esc, h, toast, fmtDate, fmtTime, confirmBox } from '../util.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import * as cloud from '../cloud.js';
@@ -213,8 +213,9 @@ async function adminScreen(root) {
         <div class="li-sub">${esc(r.shopName || 'من غير اسم محل')} · ${r.updatedAtMs ? fmtDate(new Date(r.updatedAtMs).toISOString()) : 'ما فتحش'} · ${r.blocked ? 'موقوف' : 'شغال'}</div>
       </div>
       <button class="btn btn-sm ${r.blocked ? 'btn-soft' : 'btn-ghost'}" data-block="${esc(r.uid)}" data-to="${r.blocked ? '0' : '1'}">${r.blocked ? 'تشغيل' : 'إيقاف'}</button>
+      <button class="btn btn-sm btn-danger" data-del="${esc(r.uid)}" data-mail="${esc(r.email)}" style="margin-inline-start:6px">حذف</button>
     </div>`).join('')}</div>
-    <div class="small muted" style="margin:14px 4px;line-height:1.8">«إيقاف» بيمنع الحساب من الدخول للمزامنة، وبياناته بتفضل زي ما هي.</div>`;
+    <div class="small muted" style="margin:14px 4px;line-height:1.8">«إيقاف» بيمنع الحساب من الدخول للمزامنة وبياناته بتفضل زي ما هي. «حذف» بيشيل الحساب وكل بياناته نهائياً ومش بيرجع.</div>`;
 
   root.querySelectorAll('[data-block]').forEach((b) => {
     b.onclick = async () => {
@@ -223,6 +224,23 @@ async function adminScreen(root) {
       if (to && !confirm('إيقاف الحساب ده؟')) return;
       b.disabled = true;
       try { await cloud.adminSetBlocked(uid, to); toast(to ? 'تم إيقاف الحساب' : 'تم تشغيل الحساب', 'ok'); adminScreen(root); }
+      catch (e) { b.disabled = false; toast(e.message || 'ما نجحش', 'err'); }
+    };
+  });
+
+  root.querySelectorAll('[data-del]').forEach((b) => {
+    b.onclick = async () => {
+      const uid = b.dataset.del;
+      const mail = b.dataset.mail || '';
+      const ok = await confirmBox({
+        title: 'حذف الحساب نهائياً؟',
+        text: `هيتم حذف حساب ${mail} وكل بياناته (أصناف، فواتير، عملاء، مصاريف) نهائياً من السيرفر، ومش هيقدر يدخل تاني. مفيش رجوع بعد الحذف.`,
+        ok: 'حذف نهائي',
+        danger: true,
+      });
+      if (!ok) return;
+      b.disabled = true;
+      try { await cloud.adminDeleteAccount(uid); toast('اتحذف الحساب', 'ok'); adminScreen(root); }
       catch (e) { b.disabled = false; toast(e.message || 'ما نجحش', 'err'); }
     };
   });
