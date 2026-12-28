@@ -21,9 +21,12 @@ import * as people from './screens/people.js';
 import * as more from './screens/more.js';
 import * as ops from './screens/ops.js';
 import * as orders from './screens/orders.js';
+import * as kitchen from './screens/kitchen.js';
 import * as account from './screens/account.js';
 import { showGate } from './screens/account.js';
-import { initCloud, markLocalChange, isSignedIn, isConfigured } from './cloud.js';
+import { initCloud, markLocalChange, isSignedIn, isConfigured, syncNow } from './cloud.js';
+import { initLive, onArrival } from './live.js';
+import { showWhatsNew } from './whatsnew.js';
 
 const SCREENS = {
   home, sale, products, product: products,
@@ -31,12 +34,13 @@ const SCREENS = {
   more, settings: more, setup: more, license: more, backup: more, install: more, close: more,
   purchases: ops, expenses: ops, invoices: ops, invoice: ops,
   orders, order: orders,
+  kitchen,
   account, admin: account,
 };
 const TABS = {
   home: 'home', sale: 'sale', products: 'products', product: 'products',
   people: 'people', customer: 'people', supplier: 'people',
-  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', install: 'more', setup: '', orders: 'more', order: 'more', close: 'more',
+  more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', install: 'more', setup: '', orders: 'more', order: 'more', close: 'more', kitchen: 'more',
   account: 'more', admin: 'more',
 };
 
@@ -206,31 +210,77 @@ function renderLock(kind) {
   };
 }
 
-/* ---------------- شريط التحديث ---------------- */
+/* ---------------- شريط التحديث ----------------
+   قاعدة أساسية: التحديث بيحصل جوه التطبيق نفسه (إعادة تحميل
+   على نفس المسار). مفيش أي لينك خارجي في مسار التحديث — لا
+   في الشريط ولا في الشيت — عشان الموبايل ما يطلعش بره التطبيق.
+   وبياناتك كلها في localStorage (مع التغييرات اللي لسه ما اترفعتش)،
+   فإعادة التحميل مش بتضيّع حاجة. */
 function showBar({ id, text, action, onAction }) {
   if (document.getElementById(id)) return;
   const el = h(`<div class="updatebar" id="${id}">
     <div class="ub-txt">${text}</div>
-    <button class="btn btn-primary btn-sm">${action}</button>
-    <button class="ub-x" aria-label="إغلاق">✕</button>
+    ${action ? `<button class="btn btn-primary btn-sm">${action}</button>` : ''}
+    ${action ? '<button class="ub-x" aria-label="إغلاق">✕</button>' : ''}
   </div>`);
   document.body.appendChild(el);
-  el.querySelector('.btn').onclick = () => { onAction(); };
-  el.querySelector('.ub-x').onclick = () => el.remove();
+  const b = el.querySelector('.btn');
+  if (b) b.onclick = () => { onAction(); };
+  const x = el.querySelector('.ub-x');
+  if (x) x.onclick = () => el.remove();
+}
+
+const UPD_KEY = 'hisabatek.upd.v1';
+let updating = false;
+
+function updSeen() { try { return JSON.parse(sessionStorage.getItem(UPD_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function updMark(v) { try { sessionStorage.setItem(UPD_KEY, JSON.stringify(v)); } catch (e) {} }
+
+// نرفّع أي تغييرات لسه ما وصلتش للسيرفر قبل إعادة التحميل (ولو النت مقطوع بنكمل عادي)
+async function flushBeforeUpdate() {
+  try {
+    if (!isConfigured() || !isSignedIn()) return;
+    await Promise.race([syncNow({ quiet: true }), new Promise((r) => setTimeout(r, 2500))]);
+  } catch (e) { /* التغييرات محفوظة على الجهاز وهتترفع بعد التحديث */ }
+}
+
+// إعادة تحميل على نفس المسار بس — من غير أي URL خارجي
+export async function applyUpdate(text) {
+  if (updating) return;
+  updating = true;
+  showBar({ id: 'bar-update', text: text || 'بيتم تحديث التطبيق… بياناتك وحسابك وكل اللي سجلته في أمان' });
+  await flushBeforeUpdate();
+  setTimeout(() => { location.replace(location.pathname + location.search + location.hash); }, 600);
+}
+
+// لو فيه شيت مفتوح (يعني المستخدم في نص شغل) بنستنه، وبنسيبه هو يضغط
+function autoUpdate(text) {
+  const busy = document.body.classList.contains('locked') || document.querySelector('.sheet.on');
+  if (busy) {
+    showBar({ id: 'bar-update', text: 'في تحديث جديد — بياناتك وحسابك وكل اللي سجلته في أمان. اضغط «تحديث» لما تخلص اللي في إيدك.', action: 'تحديث', onAction: () => applyUpdate() });
+    return;
+  }
+  applyUpdate(text);
 }
 
 function wireUpdates() {
   checkUpdate().then((u) => {
     if (!u) return;
+    const seen = updSeen();
+    const again = seen.version === u.version;
     showBar({
       id: 'bar-update',
-      text: `في نسخة جديدة ${esc(u.version)}`,
-      action: u.apkUrl ? 'تحميل' : 'شوف الجديد',
-      onAction: () => {
-        if (u.apkUrl) window.open(u.apkUrl, '_blank', 'noopener');
-        else { go('/more'); }
-      },
+      text: `في تحديث جديد (${esc(u.version)}) — بياناتك وحسابك وكل اللي سجلته في أمان، والتطبيق هيتحدّث لوحده.`,
+      action: 'تحديث',
+      onAction: () => applyUpdate(),
     });
+    if (again) return;           // اتجرّب مرة في الجلسة دي — مفيش لوب
+    updMark({ version: u.version });
+    // نطلب من الـ service worker يجيب النسخة الجديدة، وبعدها نعيد التحميل مرة واحدة
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.getRegistration().then((r) => { if (r) r.update().catch(() => {}); }).catch(() => {});
+    }
+    setTimeout(() => { if (!updating) autoUpdate('بيتم تحديث التطبيق… بياناتك وحسابك في أمان'); }, 1800);
   });
 }
 
@@ -371,6 +421,7 @@ function forgotSheet(lockEl, onDone) {
 /* ---------------- إقلاع ---------------- */
 function boot() {
   load();
+  initLive();
   ensureLicense();
   // الحساب والمزامنة: بيبدأ قبل أي حاجة، وبوابته بتقف قبل التطبيق لو مش داخل
   initCloud();
@@ -398,7 +449,16 @@ function startApp() {
   else render();
   maybeLock();
   checkRevoked().then((r) => { if (r.revoked) { revoked = true; maybeLock(); } });
+  // طلب جديد وصل من جهاز تاني: تنبيه مرئي (الصوت في شاشة المطبخ بس، اختياري)
+  onArrival((list) => {
+    if (!list || !list.length) return;
+    if (current().name === 'kitchen') return;   // الكارت نفسه بيبان في الشاشة
+    const first = list[0];
+    toast(list.length > 1 ? `${list.length} طلبات جديدة وصلت` : `طلب جديد #${first.no}`, 'ok');
+  });
   wireUpdates();
+  // «ما الجديد» بعد التحديث — مرة واحدة لكل نسخة
+  setTimeout(() => { try { showWhatsNew(); } catch (e) { console.warn(e); } }, 1200);
   try { autoBackup(); } catch (e) { console.warn('autobak', e); }
   // إحصاء الفتح: بيتحمّل لوحده وبعد الإقلاع، ولو النت مقطوع أو الملف مش موجود مفيش أي أثر
   setTimeout(() => { import('./analytics.js').then((m) => m.trackOpen()).catch(() => {}); }, 600);
@@ -425,9 +485,10 @@ if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
       const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController) {
-          showBar({ id: 'bar-reload', text: 'التحديث جاهز', action: 'تحديث', onAction: () => location.reload() });
-        }
+        // أول تثبيت للتطبيق: مفيش إعادة تحميل. تحديث حقيقي: بنحدّث في مكانا
+        // (نفس المسار) من غير أي لينك خارجي، والبيانات محفوظة على الجهاز.
+        if (!hadController) return;
+        autoUpdate('التحديث جاهز — بنعيد تشغيل التطبيق، بياناتك في أمان');
       });
       reg.update().catch(() => {});
       let last = Date.now();
