@@ -24,7 +24,7 @@ function lines(sale) {
 export function invoiceHTML(sale, layout = 'a4') {
   const sh = shopHead();
   const rows = lines(sale);
-  const cust = sale.customerName || (sale.method === 'credit' ? 'عميل آجل' : (sale.method === 'cod' ? 'عميل أوردر' : 'عميل نقدي'));
+  const cust = sale.customerName || (sale.src === 'online' ? 'طلب أونلاين' : (sale.method === 'credit' ? 'عميل آجل' : (sale.method === 'cod' ? 'عميل أوردر' : 'عميل نقدي')));
   const metaBits = [sh.phone && `ت: <span dir="ltr">${esc(sh.phone)}</span>`, esc(sh.address), sh.taxNo && `الرقم الضريبي: <span dir="ltr">${esc(sh.taxNo)}</span>`].filter(Boolean);
   const payLbl = sale.method === 'credit' ? 'آجل' : (sale.method === 'cod' ? 'دفع عند الاستلام' : 'نقدي');
   const remaining = Number(sale.total) - Number(sale.paid || 0);

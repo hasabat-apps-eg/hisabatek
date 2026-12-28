@@ -38,7 +38,7 @@ export function invoices(root) {
       </div>`).join('')}
     </div>` : ''}
     ${freshCount() ? `<div class="kds-status" id="go-kds" style="display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink);cursor:pointer">
-      <span><b>${freshCount()}</b> طلب جديد وصل من جهاز تاني</span>
+      <span><b>${freshCount()}</b> طلب جديد وصل من جهاز تاني أو من المنيو الأونلاين</span>
       ${state().shop.preset === 'clothes' ? '' : '<span class="chip ok">شاشة المطبخ ›</span>'}
     </div>` : ''}
     <div class="search" style="margin-bottom:10px">
@@ -52,7 +52,7 @@ export function invoices(root) {
     </div>
     ${rows.length ? `<div class="card list">${rows.map((s) => `<div class="list-item" data-inv="${s.id}">
       <div class="avatar gray">#${s.no}</div>
-      <div class="grow"><div class="li-title">${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}${isFresh(s.id) ? ' <span class="chip ok" style="font-size:10.5px;padding:3px 7px;vertical-align:middle">جديد</span>' : ''}${s.src === 'online' ? ' <span class="chip" style="font-size:10.5px;padding:3px 7px;vertical-align:middle;background:var(--brandsoft);color:var(--brandink)">أونلاين' + (s.ostatus === 'new' ? ' · جديد' : '') + '</span>' : ''}</div>
+      <div class="grow"><div class="li-title">${esc(s.src === 'online' ? (s.table ? 'طاولة ' + s.table : (s.dName || s.customerName || 'طلب أونلاين')) : (s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي')))}${isFresh(s.id) ? ' <span class="chip ok" style="font-size:10.5px;padding:3px 7px;vertical-align:middle">جديد</span>' : ''}${s.src === 'online' ? ' <span class="chip" style="font-size:10.5px;padding:3px 7px;vertical-align:middle;background:var(--brandsoft);color:var(--brandink)">أونلاين' + (s.ostatus === 'new' ? ' · جديد' : '') + '</span>' : ''}</div>
         <div class="li-sub">${relDay(s.at)} · ${fmtTime(s.at)} · ${s.items.length} صنف${s.table ? ' · طاولة ' + esc(s.table) : ''}${s.empName ? ' · ' + esc(s.empName) : ''}${s.otype === 'delivery' ? ' · دليفري' : (s.otype === 'takeaway' ? ' · تيك أوي' : (s.otype === 'dine' ? ' · صالة' : ''))}</div></div>
       <div class="li-end"><div class="amount">${money(s.total, false)}</div>
         <div class="small ${s.method === 'credit' && n(s.paid) < n(s.total) ? 'amount neg' : 'muted'}">${s.src === 'online' ? (n(s.paid) >= n(s.total) ? 'مدفوع' : 'الدفع في المحل') : (s.method === 'credit' ? (n(s.paid) < n(s.total) ? 'آجل' : 'مدفوع') : (s.method === 'cod' ? 'عند الاستلام' : 'كاش'))}</div></div>
