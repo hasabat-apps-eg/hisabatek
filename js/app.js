@@ -447,10 +447,42 @@ function boot() {
   startApp();
 }
 
+/* ---------------- إعادة الرسم بعد المزامنة ----------------
+   لما توصل بيانات من جهاز تاني، الشاشة المفتوحة لازم تتحدّث —
+   بس من غير ما نمسح اللي المستخدم بيكتبه ولا نرجّعه لأول الصفحة. */
+let pendingRepaint = false;
+
+function busyTyping() {
+  const ae = document.activeElement;
+  const isField = (el) => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  if (isField(ae)) return true;
+  // أي خانة في الشاشة فيها نص لسه ما اتحفظش (مش مجرد فوكس)
+  const fields = document.querySelectorAll('#view input, #view textarea');
+  for (const el of fields) {
+    const t = (el.type || '').toLowerCase();
+    if (t === 'checkbox' || t === 'radio' || t === 'file' || t === 'button') continue;
+    if (el.value && String(el.value).length) return true;
+  }
+  return false;
+}
+
+export function repaintSafe() {
+  if (document.getElementById('lock') || document.getElementById('applock')) { pendingRepaint = true; return; }
+  if (busyTyping()) { pendingRepaint = true; return; }
+  const y = window.scrollY || 0;
+  pendingRepaint = false;
+  render();
+  requestAnimationFrame(() => { try { window.scrollTo(0, y); } catch (e) {} });
+}
+
+// لو كان فيه كتابة وقت وصول البيانات، بنعيد الرسم أول ما يسيب الخانة
+document.addEventListener('focusout', () => { if (pendingRepaint) setTimeout(() => repaintSafe(), 250); });
+document.addEventListener('visibilitychange', () => { if (pendingRepaint && document.visibilityState === 'visible') repaintSafe(); });
+
 function startApp() {
   $('#app').hidden = false;
   if (hasPin() && !isUnlocked()) showAppLock();
-  bindRender(render);
+  bindRender(repaintSafe);
   renderHeader();
   window.addEventListener('hashchange', render);
   $$('#tabbar .tab').forEach((b) => { b.onclick = () => go('/' + b.dataset.nav); });
@@ -461,12 +493,6 @@ function startApp() {
   else render();
   maybeLock();
   checkRevoked().then((r) => { if (r.revoked) { revoked = true; maybeLock(); } });
-  // شاشة المطبخ وقايمة الفواتير بيتحدّثوا لحظيًا مع المزامنة
-  // (غيرهم بيعيد الرسم عند التنقل أو بعد أي إجراء، عشان ما نقاطعش الكتابة)
-  onChange(() => {
-    const r = current().name;
-    if (r === 'kitchen' || r === 'invoices') render();
-  });
   // طلب جديد وصل من جهاز تاني: تنبيه مرئي (الصوت في شاشة المطبخ بس، اختياري)
   onArrival((list) => {
     if (!list || !list.length) return;
