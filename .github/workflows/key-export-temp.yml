@@ -36,8 +36,15 @@ jobs:
           VNkDb2EIeMDcA1GzsAdApK0CAwEAAQ==
           -----END PUBLIC KEY-----
           PUBKEY
-          openssl smime -encrypt -aes-256-cbc -binary -outform PEM -in "$W/ks.jks" -out "$W/ks.enc" "$W/pub.pem"
-          echo "ENC_BEGIN"
-          cat "$W/ks.enc"
-          echo "ENC_END"
+          openssl rand 32 > "$W/key.bin"
+          openssl enc -aes-256-cbc -pbkdf2 -md sha256 -salt -in "$W/ks.jks" -out "$W/data.enc" -pass file:"$W/key.bin"
+          openssl pkeyutl -encrypt -pubin -inkey "$W/pub.pem" -in "$W/key.bin" -out "$W/key.enc" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256
+          echo "KEY_BEGIN"
+          base64 -w0 "$W/key.enc"
+          echo
+          echo "KEY_END"
+          echo "DATA_BEGIN"
+          base64 -w0 "$W/data.enc"
+          echo
+          echo "DATA_END"
           rm -rf "$W"
