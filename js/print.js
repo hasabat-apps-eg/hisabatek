@@ -1,6 +1,19 @@
 // الفواتير والطباعة
 import { state } from './store.js';
-import { money2, fmtDate, fmtTime, esc } from './util.js';
+import { money2, fmtDate, fmtTime, pad2, esc } from './util.js';
+
+// التاريخ والوقت على الفاتورة والتيكيت بأرقام عربية (زي باقي التطبيق):
+// ٢٨/١٢/٢٠٢٦ — ٦:٢٥ م
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+function arNum(v) { return String(v).replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]); }
+export function stampAr(iso) {
+  const d = new Date(iso || Date.now());
+  const date = arNum(`${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`);
+  let h = d.getHours();
+  const ap = h >= 12 ? 'م' : 'ص';
+  h = h % 12 || 12;
+  return `${date} — ${arNum(`${h}:${pad2(d.getMinutes())}`)} ${ap}`;
+}
 
 function shopHead() {
   const s = state().shop;
@@ -37,8 +50,9 @@ export function invoiceHTML(sale, layout = 'a4') {
         ${metaBits.length ? `<div class="shop-meta">${metaBits.join(' · ')}</div>` : ''}
         <img class="inv-lockup-80" src="icons/logo-lockup.png" alt="حساباتك">
       </div>
-      <div class="meta"><span>فاتورة #${sale.no}</span><span>${fmtDate(sale.at)} ${fmtTime(sale.at)}</span></div>
-      <div class="meta"><span>${esc(cust)}</span><span>${payLbl}${sale.table ? ' · طاولة ' + esc(sale.table) : ''}</span></div>
+      <div class="meta"><span>فاتورة <span dir="ltr">#${esc(sale.no)}</span></span><span>${esc(payLbl)}${sale.table ? ' · طاولة ' + esc(sale.table) : ''}</span></div>
+      <div class="when">التاريخ: ${stampAr(sale.at)}</div>
+      <div class="meta"><span>${esc(cust)}</span><span>${sale.otype === 'delivery' ? 'دليفري' : (sale.otype === 'takeaway' ? 'تيك أوي' : 'صالة')}</span></div>
       ${sale.empName ? `<div class="meta"><span>الموظف: ${esc(sale.empName)}</span></div>` : ''}
       ${sale.otype === 'delivery' ? `<div class="dbox">
         <div class="dbox-t">توصيل</div>
@@ -64,7 +78,7 @@ export function invoiceHTML(sale, layout = 'a4') {
         ${remaining > 0.009 ? `<div class="r"><span>المتبقي</span><span>${remaining.toFixed(2)}</span></div>` : ''}
       </div>
       <div class="thanks">${esc(sh.thanks)}</div>
-      <div class="foot">حساباتك · ${fmtDate(sale.at)} ${fmtTime(sale.at)}</div>
+      <div class="foot">حساباتك · ${stampAr(sale.at)}</div>
     </div>`;
   }
 
@@ -79,7 +93,7 @@ export function invoiceHTML(sale, layout = 'a4') {
       </div>
       <div class="doc">
         <div class="doc-title">فاتورة بيع</div>
-        <div class="doc-meta">رقم: ${sale.no}<br>${fmtDate(sale.at)} — ${fmtTime(sale.at)}<br>الدفع: ${payLbl}</div>
+        <div class="doc-meta">رقم: <span dir="ltr">${esc(sale.no)}</span><br><b>التاريخ: ${stampAr(sale.at)}</b><br>الدفع: ${payLbl}</div>
         <img class="inv-lockup" src="icons/logo-lockup.png" alt="حساباتك">
       </div>
     </div>
@@ -139,7 +153,7 @@ export function invoiceText(sale) {
   const remaining = Number(sale.total) - Number(sale.paid || 0);
   return [
     `${sh.name}`,
-    `فاتورة #${sale.no} — ${fmtDate(sale.at)} ${fmtTime(sale.at)}`,
+    `فاتورة #${sale.no} — ${stampAr(sale.at)}`,
     sale.customerName ? `العميل: ${sale.customerName}` : '',
     ...rows.map((r) => `• ${r.name} × ${r.qty} = ${r.total.toFixed(2)}`),
     `الصافي: ${Number(sale.total).toFixed(2)} ج.م`,
@@ -166,7 +180,8 @@ export function kitchenTicketHTML(sale) {
   return `<div class="tkt" dir="rtl">
     <div class="tkt-shop">${esc(sh.name)}</div>
     <div class="tkt-ord">طلب <span dir="ltr">#${esc(sale.no)}</span></div>
-    <div class="tkt-line"><span class="tkt-where">${esc(where)}</span><span class="tkt-time">${fmtTime(sale.at)}</span></div>
+    <div class="tkt-when">${stampAr(sale.at)}</div>
+    <div class="tkt-line"><span class="tkt-where">${esc(where)}</span><span class="tkt-time">${arNum(fmtTime(sale.at))}</span></div>
     ${who ? `<div class="tkt-who">${esc(who)}</div>` : ''}
     ${sale.empName ? `<div class="tkt-who">الموظف: ${esc(sale.empName)}</div>` : ''}
     <div class="tkt-sep"></div>
@@ -175,7 +190,7 @@ export function kitchenTicketHTML(sale) {
     </div>
     ${sale.note ? `<div class="tkt-sep"></div><div class="tkt-note">ملاحظة: ${esc(sale.note)}</div>` : ''}
     <div class="tkt-sep"></div>
-    <div class="tkt-foot">${fmtDate(sale.at)} · حساباتك</div>
+    <div class="tkt-foot">حساباتك · ${stampAr(sale.at)}</div>
   </div>`;
 }
 
