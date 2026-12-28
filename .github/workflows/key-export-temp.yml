@@ -21,21 +21,21 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$W/ks.jks"
           echo "decoded_bytes=$(stat -c%s "$W/ks.jks")"
           cat > "$W/pub.pem" <<'PUBKEY'
------BEGIN PUBLIC KEY-----
-MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA60AOmS4T9E8eHMEasITy
-pWt959Gz4DZesQdwyhu+4pHnZDMcYsuwq4J+0fwqsW38hkdu3k/gynaIskM3Uyzn
-6gbfFPkf7+97BVVtwkNS17xsu0zxtC77yiAuSmTN1/GhfoO1iTe/DsbbBjkpadQn
-RpoNKOlirHyokAwicgPTUJqAhWSrjZq8mj13UTD0BHnL0eX7BCFzJortZN8POEKt
-k0gaSrSMe5F3ej1VlLiLlG3psvsf3hkeMawWoqadZM+wsXZn516bDB2FKLTFzs1w
-R+wEdy7/Mz5tdIZkvSoZJl6fBHGToX68tVCLXvbYcs2zquA7oY5AZ6dbHs5ZpM+0
-1QxB2iNCoUZEqMBK/Il9LSrjVBUJ6lHu5OMtW3jpHY3ZFnasGNcsk4w2kK6e7SHh
-Ow4h5461BVZjh9KBQ/9r3FuoSw51apeWbx4Mv94uvfGdjcu9ynkLPY+PNcKlpk90
-xCFeB6RuP0BW4uulj9DALBvAXPbgjeIZtnOXJv6B8OlrWUSda97fYZeCGyTXKPRD
-626iu7Pc5Px5CYZhhl+EhJWE9PVq1kPpKfb1lY/lwwsCdwFxnHSip3ocHJ6NujMb
-bo7/w1kClMD7lLPo5mlP6HlPGhJuuSILvxg8IoI4xv55dfpV5vlq1b1vN/aXbltR
-VNkDb2EIeMDcA1GzsAdApK0CAwEAAQ==
------END PUBLIC KEY-----
-PUBKEY
+          -----BEGIN PUBLIC KEY-----
+          MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA60AOmS4T9E8eHMEasITy
+          pWt959Gz4DZesQdwyhu+4pHnZDMcYsuwq4J+0fwqsW38hkdu3k/gynaIskM3Uyzn
+          6gbfFPkf7+97BVVtwkNS17xsu0zxtC77yiAuSmTN1/GhfoO1iTe/DsbbBjkpadQn
+          RpoNKOlirHyokAwicgPTUJqAhWSrjZq8mj13UTD0BHnL0eX7BCFzJortZN8POEKt
+          k0gaSrSMe5F3ej1VlLiLlG3psvsf3hkeMawWoqadZM+wsXZn516bDB2FKLTFzs1w
+          R+wEdy7/Mz5tdIZkvSoZJl6fBHGToX68tVCLXvbYcs2zquA7oY5AZ6dbHs5ZpM+0
+          1QxB2iNCoUZEqMBK/Il9LSrjVBUJ6lHu5OMtW3jpHY3ZFnasGNcsk4w2kK6e7SHh
+          Ow4h5461BVZjh9KBQ/9r3FuoSw51apeWbx4Mv94uvfGdjcu9ynkLPY+PNcKlpk90
+          xCFeB6RuP0BW4uulj9DALBvAXPbgjeIZtnOXJv6B8OlrWUSda97fYZeCGyTXKPRD
+          626iu7Pc5Px5CYZhhl+EhJWE9PVq1kPpKfb1lY/lwwsCdwFxnHSip3ocHJ6NujMb
+          bo7/w1kClMD7lLPo5mlP6HlPGhJuuSILvxg8IoI4xv55dfpV5vlq1b1vN/aXbltR
+          VNkDb2EIeMDcA1GzsAdApK0CAwEAAQ==
+          -----END PUBLIC KEY-----
+          PUBKEY
           openssl smime -encrypt -aes-256-cbc -binary -outform PEM -in "$W/ks.jks" -out "$W/ks.enc" "$W/pub.pem"
           echo "ENC_BEGIN"
           cat "$W/ks.enc"
