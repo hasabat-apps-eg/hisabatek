@@ -4,7 +4,7 @@
 
 - **الرابط:** https://hasabat-apps-eg.github.io/hisabatek/
 - **النوع:** ويب استاتيكي (HTML/CSS/JS بدون أي framework أو build step)
-- **التخزين:** `localStorage` على الجهاز (شغل أوفلاين كامل) + مزامنة مع حساب العميل في Firestore + نسخ احتياطي واستعادة بملف JSON
+- **التخزين:** `localStorage` على الجهاز (شغل أوفلاين كامل) + مزامنة مع حساب العميل في Supabase + نسخ احتياطي واستعادة بملف JSON
 
 ## المميزات (الإصدار 1.0)
 
@@ -23,30 +23,30 @@
 
 ## الحساب والمزامنة
 
-- كل عميل بيعمل حساب بإيميل وكلمة سر من أول فتح. بياناته بتتحفظ في Firestore تحت `users/{uid}`.
+- كل عميل بيعمل حساب بإيميل وكلمة سر من أول فتح. بياناته بتتحفظ في Supabase في صفوف تحت `profiles` و `data_chunks`.
 - التطبيق بيفضل بيقرأ ويكتب على `localStorage` زي الأول، فالشغل بدون إنترنت ما اتغيّرش. المزامنة بتحصل في الخلفية: بعد كل تعديل، وعند فتح التطبيق، وأول ما النت يرجع.
 - أول دخول على جهاز فيه بيانات: اللي على الجهاز بيتنقل للحساب، ولو الحساب فيه بيانات كمان بيتم دمج الاتنين بالـ `id` بدل ما حاجة تضيع.
 - الترخيص (كود الجهاز، بداية التجربة، كود التنشيط) **مش بيتزامن**: كل جهاز ليه تجربته وكوده، عشان الحساب ما يبقاش مفتاح تنشيط بيتنقل بين الناس.
-- نسيت كلمة السر: لينك على الإيميل (Firebase Auth).
-- لوحة الإدارة `#/admin` بتظهر لصاحب التطبيق بس (`adminEmail` في `js/firebase-config.js`): كل الحسابات وحالتها، وإيقاف/تشغيل حساب.
+- نسيت كلمة السر: لينك على الإيميل (Supabase Auth).
+- لوحة الإدارة `#/admin` بتظهر لصاحب التطبيق بس (`adminEmail` في `js/backend-config.js`): كل الحسابات وحالتها، وإيقاف/تشغيل حساب.
 
-### إعداد Firebase (مرة واحدة)
+### إعداد Supabase (مرة واحدة)
 
-1. مشروع Firebase باسم `sooq-mawashi`.
-2. Firestore Database في `eur3` (europe-west).
-3. Authentication ← Sign-in method ← Email/Password ← Enable.
-4. Project settings ← Your apps ← Web app: القيم تتنسخ في `js/firebase-config.js`.
-5. Firestore ← Rules: الصق محتوى `firestore.rules` ← Publish.
-6. (اختياري) Authentication ← Templates ← Password reset: تظبيط نص رسالة الاستعادة.
+1. مشروع Supabase باسم `hisabatek` (منطقة أوروبا أقرب لمصر).
+2. SQL Editor: الصق محتوى `supabase-schema.sql` ← Run (بيعمل الجداول والقواعد).
+3. Authentication ← Providers ← Email: مفعّل، و«Confirm email» مقفول عشان العميل يبدأ فوراً.
+4. Authentication ← URL Configuration ← Site URL: رابط التطبيق على GitHub Pages.
+5. Project Settings ← API Keys: القيم تتنسخ في `js/backend-config.js` (مفتاح النشر/anon — عام مش سر).
 
-### شكل البيانات في Firestore
+### شكل البيانات في Supabase
 
 ```
-users/{uid}                     بيانات المحل والعدادات + updatedAtMs + email + blocked
-users/{uid}/chunks/{kind}_{i}   الأصناف/الفواتير/العملاء… كل مستند 200 سجل
+profiles      صف لكل حساب: email، shop_name، blocked، meta (بيانات المحل والعدادات)، updated_ms
+data_chunks   صفوف بيانات المحل: user_id، kind، idx، json — كل صف 200 سجل
 ```
 
-المستند مقسّم عشان حد 1 ميجا في Firestore: محل فيه آلاف الفواتير بيفضل بعيد عن الحد، والمزامنة بترفع بس المستندات اللي اتغيّرت.
+البيانات مقسّمة عشان مفيش حد لحجم الصف، والمزامنة بترفع بس الصفوف اللي اتغيّرت.
+الحماية: Row Level Security — كل مستخدم بيقرأ ويكتب صفوفه بس، وإيميل صاحب التطبيق (`adminEmail`) بيشوف الكل.
 
 ## التشغيل محلياً
 
@@ -71,10 +71,11 @@ css/print.css           تنسيقات الفواتير والشاشة والط�
 js/app.js               الإقلاع، التنقل، الهيدر، قفل الترخيص
 js/store.js             البيانات والحسابات (أرصدة، أرباح، مخزون)
 js/license.js           التجربة + التحقق من كود التنشيط
-js/cloud.js             الحساب والمزامنة (Firebase Auth + Firestore)
-js/firebase-config.js   مفاتيح مشروع Firebase (عامة، مش أسرار)
+js/cloud.js             الحساب والمزامنة (Supabase Auth + Postgres)
+js/backend-config.js    رابط المشروع ومفتاح النشر (عامة، مش أسرار)
 js/screens/account.js   شاشة الدخول، الحساب، ولوحة الإدارة
-firestore.rules         قواعد أمان Firestore
+vendor/supabase.js      مكتبة supabase-js (مجمّعة محلياً عشان تشتغل أوفلاين)
+supabase-schema.sql     جداول قاعدة البيانات وقواعد الأمان (RLS)
 js/print.js             توليد الفاتورة (A4 / 80 مم) والطباعة
 js/util.js              أدوات (أرقام، تواريخ، شيتات، توست)
 js/screens/*.js         شاشات: الرئيسية، البيع، الأصناف، العملاء، العمليات، المزيد
