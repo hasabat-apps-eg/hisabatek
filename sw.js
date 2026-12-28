@@ -1,10 +1,10 @@
-const V = 'hisabatek-v1.9.6';
+const V = 'hisabatek-v1.10.0';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './css/app.css', './css/print.css',
-  './js/app.js', './js/util.js', './js/store.js', './js/license.js', './js/print.js', './js/nav.js', './js/bus.js', './js/config.js', './js/paybox.js', './js/revoke.js', './js/contact.js', './js/diag.js', './js/update.js', './js/labels.js', './js/applock.js', './js/backup.js', './js/cashier.js', './js/analytics.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/license.js', './js/print.js', './js/nav.js', './js/bus.js', './js/config.js', './js/paybox.js', './js/revoke.js', './js/contact.js', './js/diag.js', './js/update.js', './js/labels.js', './js/applock.js', './js/backup.js', './js/cashier.js', './js/analytics.js', './js/cloud.js', './js/firebase-config.js',
   './js/screens/home.js', './js/screens/sale.js', './js/screens/products.js',
-  './js/screens/people.js', './js/screens/more.js', './js/screens/ops.js', './js/screens/invoice.js', './js/screens/orders.js',
+  './js/screens/people.js', './js/screens/more.js', './js/screens/ops.js', './js/screens/invoice.js', './js/screens/orders.js', './js/screens/account.js',
   './fonts/alexandria-arabic.woff2', './fonts/alexandria-latin.woff2',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/favicon.svg',
   './icons/favicon-32.png', './icons/apple-touch-icon.png', './icons/logo-lockup.png'
