@@ -53,7 +53,7 @@ function hub(root) {
   const s = state().shop;
   const st = licenseStatus();
   const ses = getSession();
-  const lic = st.mode === 'active' ? (st.daysLeft > 7000 ? 'مفعّل — مدى الحياة' : `مفعّل حتى ${fmtDate(st.until)}`) : st.mode === 'trial' ? `تجربة مجانية · باقي ${st.daysLeft} يوم` : 'التجربة انتهت';
+  const lic = st.mode === 'owner' ? 'مفعّل — حساب المالك' : st.mode === 'active' ? (st.daysLeft > 7000 ? 'مفعّل — مدى الحياة' : `مفعّل حتى ${fmtDate(st.until)}`) : st.mode === 'trial' ? `تجربة مجانية · باقي ${st.daysLeft} يوم` : 'التجربة انتهت';
   root.innerHTML = `
     <div class="page-head"><div><h1>المزيد</h1><div class="sub">${L().business}</div></div></div>
 
@@ -380,16 +380,18 @@ function settings(root) {
 function license(root) {
   const st = licenseStatus();
   const L = state().license;
+  const owner = st.mode === 'owner';
   const until = st.mode === 'active' ? fmtDate(st.until) : '';
   root.innerHTML = `
-    <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>الترخيص</h1><div class="sub">التنشيط بيتم بكود بيتحط مرة واحدة</div></div></div>
+    <div class="page-head"><div><button class="small muted" id="bk">← المزيد</button><h1>الترخيص</h1><div class="sub">${owner ? 'حساب المالك مفعّل على طول' : 'التنشيط بيتم بكود بيتحط مرة واحدة'}</div></div></div>
 
     <div class="card pad" style="background:linear-gradient(150deg,#1E4373,#0F2544);color:#fff;border:0">
-      <div class="small" style="opacity:.82">${st.mode === 'active' ? 'النسخة مفعّلة' : st.mode === 'trial' ? 'تجربة مجانية' : 'التجربة انتهت'}</div>
-      <div style="font-size:24px;font-weight:700;margin-top:2px">${st.mode === 'active' ? (st.daysLeft > 7000 ? 'مفعّل — مدى الحياة' : 'مفعّل حتى ' + until) : st.mode === 'trial' ? 'باقي ' + st.daysLeft + ' يوم' : 'محتاج تنشيط'}</div>
-      <div class="small" style="opacity:.82;margin-top:4px">${st.mode === 'active' ? 'شكراً لثقتك' : `التجربة ${TRIAL_DAYS} أيام من أول تشغيل`}</div>
+      <div class="small" style="opacity:.82">${owner || st.mode === 'active' ? 'النسخة مفعّلة' : st.mode === 'trial' ? 'تجربة مجانية' : 'التجربة انتهت'}</div>
+      <div style="font-size:24px;font-weight:700;margin-top:2px">${owner ? 'مفعّل — حساب المالك' : st.mode === 'active' ? (st.daysLeft > 7000 ? 'مفعّل — مدى الحياة' : 'مفعّل حتى ' + until) : st.mode === 'trial' ? 'باقي ' + st.daysLeft + ' يوم' : 'محتاج تنشيط'}</div>
+      <div class="small" style="opacity:.82;margin-top:4px">${owner ? 'من غير تجربة ومن غير كود تنشيط، على أي جهاز تدخل بيه' : st.mode === 'active' ? 'شكراً لثقتك' : `التجربة ${TRIAL_DAYS} أيام من أول تشغيل`}</div>
     </div>
 
+    ${owner ? '' : `
     <div class="section-title"><span>كود الجهاز</span></div>
     <div class="card pad center">
       <div class="code" style="font-size:22px;font-weight:700;letter-spacing:3px">${esc(L.deviceId)}</div>
@@ -407,13 +409,15 @@ function license(root) {
       <button class="btn btn-primary btn-block" id="lc-go" style="margin-top:10px">تنشيط</button>
       <div class="hint" style="margin-top:8px">الكود بيشتغل على الجهاز ده بس، وبدون إنترنت.</div>
     </div>
-    ${contactHTML({ sub: 'لو محتاج مساعدة في التنشيط' })}
+    ${contactHTML({ sub: 'لو محتاج مساعدة في التنشيط' })}`}
     <div style="height:20px"></div>
   `;
   root.querySelector('#bk').onclick = () => go('/more');
   bindPayBox(root);
-  root.querySelector('#cp').onclick = () => copyText(L.deviceId);
-  root.querySelector('#lc-go').onclick = async () => {
+  const cp = root.querySelector('#cp');
+  if (cp) cp.onclick = () => copyText(L.deviceId);
+  const lcGo = root.querySelector('#lc-go');
+  if (lcGo) lcGo.onclick = async () => {
     const res = await activate(root.querySelector('#lc').value);
     if (!res.ok) { toast(res.error, 'err'); return; }
     toast('تم تنشيط النسخة', 'ok'); refresh();
