@@ -449,6 +449,12 @@ function startApp() {
   else render();
   maybeLock();
   checkRevoked().then((r) => { if (r.revoked) { revoked = true; maybeLock(); } });
+  // شاشة المطبخ وقايمة الفواتير بيتحدّثوا لحظيًا مع المزامنة
+  // (غيرهم بيعيد الرسم عند التنقل أو بعد أي إجراء، عشان ما نقاطعش الكتابة)
+  onChange(() => {
+    const r = current().name;
+    if (r === 'kitchen' || r === 'invoices') render();
+  });
   // طلب جديد وصل من جهاز تاني: تنبيه مرئي (الصوت في شاشة المطبخ بس، اختياري)
   onArrival((list) => {
     if (!list || !list.length) return;
