@@ -14,6 +14,7 @@ import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
 import { cashierOn, hasCashierCode, setCashierCode, verifyCashierCode, turnOffCashier, turnOnCashier, applyCashierClass } from '../cashier.js';
 import { exportBackup, readBackupFile, autoList, restoreAuto, autoBackup } from '../backup.js';
+import { getSession, isAdmin, syncText, isConfigured } from '../cloud.js';
 
 export function render(root, route) {
   if (route.name === 'settings') return settings(root);
@@ -50,6 +51,7 @@ function row(icon, title, sub, action, attr = '') {
 function hub(root) {
   const s = state().shop;
   const st = licenseStatus();
+  const ses = getSession();
   const lic = st.mode === 'active' ? (st.daysLeft > 7000 ? 'مفعّل — مدى الحياة' : `مفعّل حتى ${fmtDate(st.until)}`) : st.mode === 'trial' ? `تجربة مجانية · باقي ${st.daysLeft} يوم` : 'التجربة انتهت';
   root.innerHTML = `
     <div class="page-head"><div><h1>المزيد</h1><div class="sub">${L().business}</div></div></div>
@@ -80,6 +82,8 @@ function hub(root) {
 
     <div class="section-title"><span>النظام</span></div>
     <div class="card list">
+      ${isConfigured() ? row(I.user, 'الحساب والمزامنة', ses ? `${esc(ses.email)} · ${esc(syncText())}` : 'سجّل دخولك عشان بياناتك تتحفظ في حسابك', '', 'data-go="/account"') : ''}
+      ${isAdmin() ? row(I.cloud, 'إدارة الحسابات', 'كل المشتركين وحالتهم', '', 'data-go="/admin"') : ''}
       ${row(I.gear, 'الإعدادات', 'بيانات المحل، الشعار، نوع النشاط', '', 'data-go="/settings"')}
       ${row(I.cloud, 'النسخ الاحتياطي', 'تصدير واستعادة ملف البيانات', '', 'data-go="/backup"')}
       ${row(I.key, 'الترخيص والتنشيط', lic, '', 'data-go="/license"')}
