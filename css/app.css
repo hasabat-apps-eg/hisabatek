@@ -336,3 +336,6 @@ body.cashier .cashier-badge{display:inline-flex!important}
   border-bottom:1px dashed var(--line)}
 .wn-item:last-child{border-bottom:0}
 .wn-dot{width:7px;height:7px;border-radius:99px;background:var(--brand);margin-top:9px;flex:0 0 auto}
+
+/* شريط التحديث ثابت تحت — نسيب مساحة تحته عشان ما يغطّيش أزرار آخر الشاشة */
+body.has-bar .view{padding-bottom:calc(var(--nav-h) + 76px)}
