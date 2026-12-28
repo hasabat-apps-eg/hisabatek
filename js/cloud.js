@@ -98,6 +98,8 @@ function remember(s) {
     writeJSON(AUTH_KEY, null);
   }
   fireAuth();
+  // أي دخول (حتى من بوابة الدخول من غير إعادة تحميل) بيشغّل المزامنة الدورية
+  if (session && isConfigured()) startPolling();
 }
 
 /* ---------------- رسائل الأخطاء بالعربي ---------------- */
@@ -281,7 +283,8 @@ export async function syncNow(opts) {
       /* 5) رفع اللي اتغيّر على الجهاز */
       const pend = pendingChanges();
       const sig = JSON.stringify(state().shop || {});
-      const shopEdited = !shopApplied && st.shopSig !== sig;
+      // جهاز فاضي (لسه مسجلش الدخول) ما يمسحش اسم المحل اللي على السيرفر
+      const shopEdited = !shopApplied && st.shopSig !== sig && !shopEmpty(state().shop || {});
       if (pend.puts.length || pend.dels.length || shopEdited || !prof) {
         await pushProfile(profilePayload());
         st = syncStore();
