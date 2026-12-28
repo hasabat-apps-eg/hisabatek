@@ -1,6 +1,6 @@
 # نشر التطبيق على أي استضافة (host-agnostic)
 
-التطبيق ملفات ثابتة بالكامل: `index.html` + `css/` + `js/` + `icons/` + `fonts/` + `manifest.webmanifest` + `sw.js` + `version.json` + `license/revoked.json` (و`firestore.rules` للتوثيق بس، مش بيتنشر مع الموقع). مفيش أي كود على السيرفر، ومفيش أي مسار مطلق مرتبط بمستضيف معيّن: كل اللينكات نسبية (`./js/...`, `icons/...`, `sw.js`)، والـ manifest من غير `id` مطلق.
+التطبيق ملفات ثابتة بالكامل: `index.html` + `css/` + `js/` + `icons/` + `fonts/` + `manifest.webmanifest` + `sw.js` + `version.json` + `license/revoked.json` + `vendor/supabase.js` (و`supabase-schema.sql` للتوثيق بس، مش بيتنشر مع الموقع). مفيش أي كود على السيرفر، ومفيش أي مسار مطلق مرتبط بمستضيف معيّن: كل اللينكات نسبية (`./js/...`, `icons/...`, `sw.js`)، والـ manifest من غير `id` مطلق.
 
 ## اللي بيتغيّر لما ننقل الاستضافة
 
@@ -13,6 +13,6 @@
 
 ## اللي مبيتغيّرش
 
-- البيانات بتتخزن على جهاز العميل (localStorage) وبتتزامن مع حسابه في Firebase؛ لو الاستضافة اتغيّرت، لازم يتظبط Authorized domain لمشروع Firebase (Authentication ← Settings ← Authorized domains) بالدومين الجديد.
+- البيانات بتتخزن على جهاز العميل (localStorage) وبتتزامن مع حسابه في Supabase؛ لو الاستضافة اتغيّرت، غيّر Site URL و Redirect URLs في Supabase (Authentication ← URL Configuration) للدومين الجديد، عشان لينكات استعادة كلمة السر ترجع للمكان الصح.
 - الترخيص والتنشيط شغالين أوفلاين (كود موقّع)، والفحص الأونلاين اختياري وبيعمل fail-open.
 - فحص الإلغاء بيقرأ `license/revoked.json` نسبيًا من نفس المسار، فبيلف مع التطبيق.
