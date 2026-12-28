@@ -1,6 +1,6 @@
 {
-  "version": "1.8.7",
+  "version": "1.9.0",
   "buildDate": "2026-12-28",
-  "notes": "نسخة 1.8.7: إصلاح تحديث التطبيق على الأجهزة اللي عليها نسخة أقدم.",
+  "notes": "نسخة 1.9.0: المنيو الأونلاين — الزبون يمسح كود QR على الطاولة، يشوف المنيو، ويبعت طلبه، والطلب ينزل على الكاشير والمطبخ.",
   "apkUrl": "https://github.com/hasabat-apps-eg/hisabatek/releases/latest/download/hisabatek.apk"
 }

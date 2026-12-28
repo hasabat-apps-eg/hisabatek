@@ -12,7 +12,7 @@
    ملاحظة: الترخيص (كود الجهاز والتجربة والتنشيط) مش بيتزامن —
    كل جهاز ليه تجربته وكوده.
    ══════════════════════════════════════════════════════════════ */
-import { state, replaceState, mergeRemote, applyReset, applyRemoteShop, markAllPending, pendingChanges, markPushed, KINDS } from './store.js';
+import { state, replaceState, mergeRemote, applyReset, applyRemoteShop, markAllPending, pendingChanges, markPushed, KINDS, importOnlineOrder } from './store.js';
 import { autoBackup } from './backup.js';
 import { refresh } from './bus.js';
 import { SUPABASE } from './backend-config.js';
@@ -195,6 +195,61 @@ async function pullRecords(uid, st) {
   return data || [];
 }
 
+/* ---------------- المنيو الأونلاين ---------------- */
+// لينك المحل: توكن عشوائي بيتخزن على السيرفر، والزائر بيقرا بيه المنيو بس.
+export async function loadMenuLink() {
+  if (!isConfigured() || !session) return null;
+  const { data, error } = await client().from('menu_links')
+    .select('token,enabled').eq('user_id', session.uid).maybeSingle();
+  if (error) throw new Error(arabicError(error));
+  return data || null;
+}
+
+export async function saveMenuLink(token, enabled) {
+  if (!session) throw new Error('مش داخل بحساب');
+  const now = Date.now();
+  const { error } = await client().from('menu_links')
+    .upsert({ user_id: session.uid, token, enabled: !!enabled, updated_ms: now, created_ms: now }, { onConflict: 'user_id' });
+  if (error) throw new Error(arabicError(error));
+  return true;
+}
+
+export async function setMenuEnabled(enabled) {
+  if (!session) throw new Error('مش داخل بحساب');
+  const { error } = await client().from('menu_links')
+    .update({ enabled: !!enabled, updated_ms: Date.now() }).eq('user_id', session.uid);
+  if (error) throw new Error(arabicError(error));
+  return true;
+}
+
+// حالة الطلب على السيرفر (اتقبل / اتلغى)
+export async function markOnlineOrder(orderId, patch) {
+  if (!isConfigured() || !session || !orderId) return false;
+  const { error } = await client().from('online_orders').update(patch).eq('id', orderId);
+  if (error) { console.warn('online update', error); return false; }
+  return true;
+}
+
+// سحب طلبات المنيو الجديدة وتحويلها لفواتير على الجهاز
+async function pullOnlineOrders(uid) {
+  const { data, error } = await client().from('online_orders')
+    .select('id,code,created_at,otype,table_no,customer_name,customer_phone,customer_address,note,items,total')
+    .eq('user_id', uid).eq('status', 'new')
+    .order('created_at', { ascending: true }).limit(50);
+  if (error || !data || !data.length) return 0;
+  const ids = [];
+  let added = 0;
+  for (const row of data) {
+    const s = importOnlineOrder(row);
+    if (s) added++;
+    ids.push(row.id);
+  }
+  if (ids.length) {
+    await client().from('online_orders').update({ status: 'imported' }).in('id', ids);
+  }
+  return added;
+}
+
 /* ---------------- استيراد بيانات النظام القديم (لقطة واحدة) ---------------- */
 async function importLegacy(uid, st) {
   try {
@@ -282,6 +337,11 @@ export async function syncNow(opts) {
         // الشاشة المفتوحة تتحدّث فوراً (بإعادة رسم آمنة: من غير ما تلمس خانة بيتكتب فيها)
         try { refresh(); } catch (e) { console.warn(e); }
       }
+
+      /* 4.5) طلبات المنيو الأونلاين الجديدة */
+      let onlineAdded = 0;
+      try { onlineAdded = await pullOnlineOrders(uid); } catch (e) { console.warn('online', e); }
+      if (onlineAdded) { try { refresh(); } catch (e) { console.warn(e); } }
 
       /* 5) رفع اللي اتغيّر على الجهاز */
       const pend = pendingChanges();

@@ -23,6 +23,7 @@ import * as ops from './screens/ops.js';
 import * as orders from './screens/orders.js';
 import * as kitchen from './screens/kitchen.js';
 import * as account from './screens/account.js';
+import * as menuonline from './screens/menuonline.js';
 import { showGate } from './screens/account.js';
 import { initCloud, markLocalChange, isSignedIn, isConfigured, syncNow } from './cloud.js';
 import { initLive, onArrival } from './live.js';
@@ -35,6 +36,7 @@ const SCREENS = {
   purchases: ops, expenses: ops, invoices: ops, invoice: ops,
   orders, order: orders,
   kitchen,
+  'menu-online': menuonline,
   account, admin: account,
 };
 const TABS = {

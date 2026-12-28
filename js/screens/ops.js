@@ -1,6 +1,7 @@
 // الفواتير والمشتريات والمصاريف
 import { esc, money, n, r2, num, toast, sheet, confirmBox, fmtDate, fmtTime, relDay, dayKey, startOfDay, startOfMonth } from '../util.js';
-import { state, allSalesSorted, createPurchase, addExpense, supplier, supplierBalance, addSupplier, product, priceFor, save, returnFromSale } from '../store.js';
+import { state, allSalesSorted, createPurchase, addExpense, supplier, supplierBalance, addSupplier, product, priceFor, save, returnFromSale, onlinePending, acceptOnlineSale } from '../store.js';
+import { markOnlineOrder } from '../cloud.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { invoiceHTML, printInvoice, shareInvoice } from '../print.js';
@@ -23,9 +24,19 @@ export function invoices(root) {
     rows = rows.filter((s) => String(s.no).includes(q) || (s.customerName || '').toLowerCase().includes(q));
   }
   const sum = r2(rows.reduce((t, s) => t + n(s.total), 0));
+  const pending = onlinePending();
   root.innerHTML = `
     <div class="page-head"><div><h1>الفواتير</h1><div class="sub">${rows.length} فاتورة · ${money(sum)}</div></div>
       <button class="btn btn-primary btn-sm" id="newsale"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>بيع</button></div>
+    ${pending.length ? `<div class="card pad" style="margin-bottom:12px;border-color:var(--brand)">
+      <div class="row" style="margin-bottom:4px"><b>${pending.length} طلب أونلاين مستني القبول</b></div>
+      ${pending.map((s) => `<div class="row" style="gap:8px;padding:8px 0;border-top:1px solid var(--line)">
+        <div class="grow"><div class="li-title">${esc(s.table ? 'طاولة ' + s.table : (s.dName || s.customerName || 'طلب من المنيو'))}</div>
+          <div class="li-sub">#${esc(s.no)} · ${fmtTime(s.at)} · ${s.items.length} صنف · ${money(s.total, false)}</div></div>
+        <button class="btn btn-sm btn-primary" data-acc="${s.id}">قبول</button>
+        <button class="btn btn-sm btn-ghost" data-prn="${s.id}">طباعة</button>
+      </div>`).join('')}
+    </div>` : ''}
     ${freshCount() ? `<div class="kds-status" id="go-kds" style="display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink);cursor:pointer">
       <span><b>${freshCount()}</b> طلب جديد وصل من جهاز تاني</span>
       ${state().shop.preset === 'clothes' ? '' : '<span class="chip ok">شاشة المطبخ ›</span>'}
@@ -41,10 +52,10 @@ export function invoices(root) {
     </div>
     ${rows.length ? `<div class="card list">${rows.map((s) => `<div class="list-item" data-inv="${s.id}">
       <div class="avatar gray">#${s.no}</div>
-      <div class="grow"><div class="li-title">${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}${isFresh(s.id) ? ' <span class="chip ok" style="font-size:10.5px;padding:3px 7px;vertical-align:middle">جديد</span>' : ''}</div>
-        <div class="li-sub">${relDay(s.at)} · ${fmtTime(s.at)} · ${s.items.length} صنف${s.table ? ' · طاولة ' + esc(s.table) : ''}${s.empName ? ' · ' + esc(s.empName) : ''}${s.otype === 'delivery' ? ' · دليفري' : (s.otype === 'dine' ? ' · صالة' : '')}</div></div>
+      <div class="grow"><div class="li-title">${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}${isFresh(s.id) ? ' <span class="chip ok" style="font-size:10.5px;padding:3px 7px;vertical-align:middle">جديد</span>' : ''}${s.src === 'online' ? ' <span class="chip" style="font-size:10.5px;padding:3px 7px;vertical-align:middle;background:var(--brandsoft);color:var(--brandink)">أونلاين' + (s.ostatus === 'new' ? ' · جديد' : '') + '</span>' : ''}</div>
+        <div class="li-sub">${relDay(s.at)} · ${fmtTime(s.at)} · ${s.items.length} صنف${s.table ? ' · طاولة ' + esc(s.table) : ''}${s.empName ? ' · ' + esc(s.empName) : ''}${s.otype === 'delivery' ? ' · دليفري' : (s.otype === 'takeaway' ? ' · تيك أوي' : (s.otype === 'dine' ? ' · صالة' : ''))}</div></div>
       <div class="li-end"><div class="amount">${money(s.total, false)}</div>
-        <div class="small ${s.method === 'credit' && n(s.paid) < n(s.total) ? 'amount neg' : 'muted'}">${s.method === 'credit' ? (n(s.paid) < n(s.total) ? 'آجل' : 'مدفوع') : (s.method === 'cod' ? 'عند الاستلام' : 'كاش')}</div></div>
+        <div class="small ${s.method === 'credit' && n(s.paid) < n(s.total) ? 'amount neg' : 'muted'}">${s.src === 'online' ? (n(s.paid) >= n(s.total) ? 'مدفوع' : 'الدفع في المحل') : (s.method === 'credit' ? (n(s.paid) < n(s.total) ? 'آجل' : 'مدفوع') : (s.method === 'cod' ? 'عند الاستلام' : 'كاش'))}</div></div>
     </div>`).join('')}</div>` : '<div class="card empty small">مفيش فواتير في الفترة دي</div>'}
   `;
   root.querySelectorAll('#if button').forEach((b) => b.onclick = () => { invFilter = b.dataset.f; invoices(root); });
@@ -52,6 +63,17 @@ export function invoices(root) {
   iq.oninput = () => { invQ = iq.value; const p = iq.selectionStart; invoices(root); const el = root.querySelector('#iq'); el.focus(); el.setSelectionRange(p, p); };
   root.querySelectorAll('[data-inv]').forEach((el) => el.onclick = () => go('/invoice/' + el.dataset.inv));
   root.querySelector('#newsale').onclick = () => go('/sale');
+  root.querySelectorAll('[data-acc]').forEach((b) => b.onclick = async () => {
+    const s = state().sales.find((x) => x.id === b.dataset.acc);
+    acceptOnlineSale(b.dataset.acc);
+    if (s && s.onid) markOnlineOrder(s.onid, { status: 'accepted', sale_id: s.id });
+    toast('الطلب اتقبل — نزل في الفواتير', 'ok');
+    refresh(); invoices(root);
+  });
+  root.querySelectorAll('[data-prn]').forEach((b) => b.onclick = () => {
+    const s = state().sales.find((x) => x.id === b.dataset.prn);
+    if (s) printInvoice(s, '80');
+  });
   const gk = root.querySelector('#go-kds');
   if (gk) gk.onclick = () => go('/kitchen');
 }

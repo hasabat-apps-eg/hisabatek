@@ -29,7 +29,9 @@ function mins(iso) {
 function whoChips(s) {
   const out = [];
   if (s.otype === 'delivery') out.push('<span class="kds-chip dlv">دليفري</span>');
+  else if (s.otype === 'takeaway') out.push('<span class="kds-chip dlv">تيك أوي</span>');
   else out.push('<span class="kds-chip dine">صالة</span>');
+  if (s.src === 'online') out.push('<span class="kds-chip onl">أونلاين</span>');
   if (s.table) out.push(`<span class="kds-chip tab">طاولة ${esc(s.table)}</span>`);
   const name = s.otype === 'delivery' ? (s.dName || s.customerName) : s.customerName;
   if (name) out.push(`<span class="kds-chip cust">${esc(name)}</span>`);

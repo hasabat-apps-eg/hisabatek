@@ -554,6 +554,61 @@ export function createSale(sale) {
   return s;
 }
 
+/* ---------------- طلبات المنيو الأونلاين ---------------- */
+// الطلب اللي جاي من QR على الطاولة بيتحوّل لفاتورة عادية بنفس معرّف
+// الطلب على السيرفر، فأي جهاز يستلمه بيعمل نفس السجل بالظبط (مفيش تكرار).
+export function onlineSaleId(orderId) { return 'on_' + orderId; }
+
+export function importOnlineOrder(row) {
+  if (!row || !row.id) return null;
+  const id = onlineSaleId(row.id);
+  if ((S.sales || []).some((s) => s.id === id)) return null;
+  const items = (Array.isArray(row.items) ? row.items : []).map((it) => ({
+    pid: it.pid, name: it.name || '', unit: it.unit || '', qty: n(it.qty),
+    price: n(it.price), cost: n(it.cost), varLabel: it.var || '',
+  })).filter((it) => it.pid && it.qty > 0);
+  if (!items.length) return null;
+  const total = r2(items.reduce((t, it) => t + it.qty * it.price, 0));
+  const costTotal = r2(items.reduce((t, it) => t + it.qty * it.cost, 0));
+  const otype = row.otype === 'delivery' ? 'delivery' : (row.otype === 'takeaway' ? 'takeaway' : 'dine');
+  const s = {
+    id,
+    no: 'ON-' + String(row.code || row.id).slice(0, 5).toUpperCase(),
+    at: row.created_at || new Date().toISOString(),
+    items, sub: total, disc: 0, total, costTotal,
+    paid: 0, method: 'cash', cid: '',
+    customerName: row.customer_name || '', customerPhone: row.customer_phone || '',
+    table: row.table_no || '', note: row.note || '',
+    otype,
+    dName: otype === 'delivery' ? (row.customer_name || '') : '',
+    dPhone: otype === 'delivery' ? (row.customer_phone || '') : '',
+    dAddress: otype === 'delivery' ? (row.customer_address || '') : '',
+    src: 'online', onid: row.id, ostatus: 'new',
+  };
+  S.sales.push(s);
+  for (const it of s.items) { const p = product(it.pid); if (p) p.stock = r2(n(p.stock) - n(it.qty)); }
+  save();
+  return s;
+}
+
+export function acceptOnlineSale(saleId) {
+  const s = (S.sales || []).find((x) => x.id === saleId);
+  if (!s) return null;
+  s.ostatus = 'accepted';
+  save();
+  return s;
+}
+
+// طلبات الأونلاين اللي لسه مستنية قبول الكاشير (النهاردة)
+export function onlinePending() {
+  const today = dayKey(new Date());
+  return (S.sales || [])
+    .filter((s) => s && s.src === 'online' && s.ostatus === 'new' && dayKey(s.at) === today)
+    .sort((a, b) => new Date(a.at) - new Date(b.at));
+}
+
+export function isOnlineSale(s) { return !!(s && s.src === 'online'); }
+
 export function createPurchase(pur) {
   const no = takeNo('purchase');
   const p = Object.assign({ id: uid('b_'), no, at: new Date().toISOString(), sid: '', paid: 0, note: '' }, pur);

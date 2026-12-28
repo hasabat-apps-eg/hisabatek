@@ -315,6 +315,7 @@ body.cashier .cashier-badge{display:inline-flex!important}
 .kds-chip.dlv{background:var(--goldsoft);color:#7A5518}
 .kds-chip.dine{background:var(--brandsoft);color:var(--brandink)}
 .kds-chip.new{background:var(--oksoft);color:#15613C;animation:kdsPulse 1.4s ease-in-out 3}
+.kds-chip.onl{background:#E7EDF7;color:#1B3A66;border:1px solid #C9D6E8}
 @keyframes kdsPulse{0%,100%{opacity:1}50%{opacity:.35}}
 .kds-items{list-style:none;margin:10px 0 0;padding:0}
 .kds-items li{display:flex;gap:9px;align-items:baseline;font-size:17px;font-weight:600;line-height:1.45;padding:3px 0;

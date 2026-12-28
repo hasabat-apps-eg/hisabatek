@@ -261,3 +261,23 @@ export function printPackingSlip(o) {
   setTimeout(() => { window.print(); }, 60);
   setTimeout(cleanup, 4000);
 }
+
+/* ---------------- كروت QR للمنيو الأونلاين ---------------- */
+export function printMenuQR(shopName, link, dataURL) {
+  const root = document.getElementById('print-root');
+  let st = document.getElementById('page-rule');
+  if (!st) { st = document.createElement('style'); st.id = 'page-rule'; document.head.appendChild(st); }
+  st.textContent = '@page{size:A4;margin:0}';
+  const card = `<div class="qr-card">
+    <div class="qr-shop">${esc(shopName || 'المنيو')}</div>
+    <div class="qr-line">امسح الكود · شوف المنيو · اطلب من موبايلك</div>
+    <img src="${dataURL}" alt="">
+    <div class="qr-link" dir="ltr">${esc(String(link || '').replace(/^https?:\/\//, ''))}</div>
+  </div>`;
+  root.innerHTML = `<div class="qr-sheet">${card}${card}${card}${card}</div>`;
+  document.body.classList.add('printing');
+  const cleanup = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => { window.print(); }, 60);
+  setTimeout(cleanup, 4000);
+}

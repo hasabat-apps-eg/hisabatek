@@ -41,6 +41,7 @@ const I = {
   down: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
   shop: '<path d="M4 9h16v11H4V9Z"/><path d="M4 9l2-5h12l2 5"/><path d="M9 20v-6h6v6"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/>',
+  qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/>',
 };
 
 function row(icon, title, sub, action, attr = '') {
@@ -75,6 +76,7 @@ function hub(root) {
       ${row(I.up, 'المصاريف', 'إيجار، كهرباء، مرتبات', '', 'data-go="/expenses"')}
       ${row(I.inv, 'تقفيل اليوم', 'المتوقع في الدرج مقابل اللي عدّيته', '', 'data-go="/close"')}
       ${state().shop.preset === 'clothes' ? '' : row(I.fire, 'طلبات المطبخ', 'شاشة جهاز المطبخ — الطلبات بتيجي لوحدها وتتطبع', '', 'data-go="/kitchen"')}
+      ${state().shop.preset === 'clothes' ? '' : row(I.qr, 'المنيو الأونلاين', 'كود QR على الطاولة — الزبون يطلب من موبايله', '', 'data-go="/menu-online"')}
       ${row(I.truck, 'الأوردرات والشحن', 'طلبات العملاء والمندوبين', '', 'data-go="/orders"')}
     </div>
 

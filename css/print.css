@@ -127,3 +127,11 @@
 @media print{
   #print-root .tkt{width:80mm;margin:0;box-shadow:none}
 }
+
+/* ---------- كروت QR للمنيو الأونلاين ---------- */
+.qr-sheet{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:210mm;height:297mm;padding:10mm;gap:6mm;box-sizing:border-box}
+.qr-card{border:1.5px dashed #9AA7B4;border-radius:6mm;padding:6mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2mm}
+.qr-card .qr-shop{font-size:19px;font-weight:800;color:#16355F}
+.qr-card .qr-line{font-size:11.5px;color:#4B5B6B;line-height:1.5}
+.qr-card img{width:62mm;height:62mm;display:block}
+.qr-card .qr-link{font-size:8px;color:#7A8899;word-break:break-all;direction:ltr}
