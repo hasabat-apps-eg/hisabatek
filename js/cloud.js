@@ -14,6 +14,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { state, replaceState, mergeRemote, applyReset, applyRemoteShop, markAllPending, pendingChanges, markPushed, KINDS } from './store.js';
 import { autoBackup } from './backup.js';
+import { refresh } from './bus.js';
 import { SUPABASE } from './backend-config.js';
 import { createClient } from '../vendor/supabase.js';
 
@@ -278,6 +279,8 @@ export async function syncNow(opts) {
           if (t > maxMs) maxMs = t;
         }
         if (maxMs) { st = syncStore(); st.pullAt = new Date(maxMs).toISOString(); saveSyncStore(st); }
+        // الشاشة المفتوحة تتحدّث فوراً (بإعادة رسم آمنة: من غير ما تلمس خانة بيتكتب فيها)
+        try { refresh(); } catch (e) { console.warn(e); }
       }
 
       /* 5) رفع اللي اتغيّر على الجهاز */
