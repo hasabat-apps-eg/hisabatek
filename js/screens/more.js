@@ -377,15 +377,25 @@ function settings(root) {
       ? { title: 'مسح كل البيانات؟', text: 'هيتم مسح الأصناف والفواتير والعملاء نهائياً من الجهاز ومن حسابك على السيرفر كمان — يعني من كل الأجهزة اللي داخلة بالحساب، ومش هترجع مع المزامنة. اعمل نسخة احتياطية الأول.', ok: 'مسح الكل', danger: true }
       : { title: 'مسح كل البيانات؟', text: 'هيتم مسح الأصناف والفواتير والعملاء نهائياً. اعمل نسخة احتياطية الأول.', ok: 'مسح الكل', danger: true });
     if (!ok) return;
+    // المسح بياخد ثانية (بيتمسح من السيرفر كمان) — لازم المستخدم يشوف
+    // إن العملية شغالة، وإلا يفتكر إن الزرار ما عملش حاجة ويضغط تاني
+    const busy = document.createElement('div');
+    busy.className = 'lock';
+    busy.id = 'wipe-busy';
+    busy.innerHTML = '<div class="lock-inner"><h2>بيتم مسح البيانات…</h2><p>بنمسح من الجهاز ومن حسابك على السيرفر. استنى ثانية واحدة.</p></div>';
+    document.body.appendChild(busy);
+    document.body.classList.add('locked');
+    const clearBusy = () => { busy.remove(); document.body.classList.remove('locked'); };
     if (signedIn) {
       try { await wipeAccount(); }
-      catch (e) { toast(e.message || 'ما قدرتش أمسح البيانات من الحساب', 'err'); return; }
+      catch (e) { clearBusy(); toast(e.message || 'ما قدرتش أمسح البيانات من الحساب', 'err'); return; }
     } else {
       const fresh = freshState();
       fresh.license = state().license;
       replaceState(fresh, { untracked: true });
     }
     setPref('onboarded', false);
+    clearBusy();
     go('/setup');
     toast(signedIn ? 'اتمسح من الحساب ومن الجهاز' : 'اتمسح من الجهاز', 'ok');
   };
