@@ -1,30 +1,32 @@
 /* ══════════════════════════════════════════════════════════════
    الحساب والمزامنة
-   • تسجيل دخول / حساب جديد بالإيميل وكلمة السر (Firebase Auth)
-   • بيانات كل مستخدم في Firestore في مكان خاص بيه لوحده
+   • تسجيل دخول / حساب جديد بالإيميل وكلمة السر (Supabase Auth)
+   • بيانات كل مستخدم في صفوف خاصة بيه في Supabase (جداول profiles و data_chunks)
+     ومحمية بقواعد Row Level Security: المستخدم بيقرأ ويكتب صفوفه بس.
    • التطبيق بيفضل شغال من localStorage زي الأول (أوفلاين بالكامل)،
-     والمزامنة بتحصل في الخلفية أول ما النت يرجع
+     والمزامنة بتحصل في الخلفية أول ما النت يرجع.
    ملاحظة: الترخيص (كود الجهاز والتجربة والتنشيط) مش بيتزامن —
    كل جهاز ليه تجربته وكوده، عشان الحساب ما يبقاش مفتاح تنشيط مشترك.
    ══════════════════════════════════════════════════════════════ */
 import { state, replaceState, load } from './store.js';
 import { autoBackup } from './backup.js';
-import { FIREBASE } from './firebase-config.js';
+import { SUPABASE } from './backend-config.js';
+import { createClient } from '../vendor/supabase.js';
 
-const AUTH_KEY = 'hisabatek.auth.v1';
-const SYNC_KEY = 'hisabatek.sync.v1';
+const AUTH_KEY = 'hisabatek.auth.v2';
+const SYNC_KEY = 'hisabatek.sync.v2';
 const CHANGE_KEY = 'hisabatek.changedAt.v1';
 const DIRTY_KEY = 'hisabatek.dirty.v1';
 
-const API_KEY = FIREBASE.apiKey;
-const PROJECT = FIREBASE.projectId;
-export const ADMIN_EMAIL = String(FIREBASE.adminEmail || '').toLowerCase();
+const URL_ = SUPABASE.url;
+const KEY = SUPABASE.anonKey;
+export const ADMIN_EMAIL = String(SUPABASE.adminEmail || '').toLowerCase();
 
 const KINDS = ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances', 'dayCloses', 'refunds'];
-const CHUNK = 200;      // عدد السجلات في المستند الواحد (Firestore أقصى حجم للمستند 1 ميجا)
-const BATCH = 350;      // أقصى عدد كتابات في الطلب الواحد
+const CHUNK = 200;      // عدد السجلات في الصف الواحد
 
-let session = null;
+let session = null;      // { uid, email }
+let sb = null;
 let status = { mode: 'idle', at: 0, error: '' };  // idle | syncing | ok | offline | error | nosetup
 let internalWrite = false;
 let timer = null;
@@ -48,185 +50,65 @@ function setStatus(mode, error) {
 export function getStatus() { return status; }
 export function onStatus(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn); }
 
-function syncStore() { return readJSON(SYNC_KEY, { uid: '', lastPulledAt: 0, hashes: {}, counts: {}, mergedUid: '' }); }
+function syncStore() { return readJSON(SYNC_KEY, { uid: '', lastPulledAt: 0, counts: {}, mergedUid: '' }); }
 function saveSyncStore(v) { writeJSON(SYNC_KEY, v); }
 
 export function localChangedAt() { return Number(localStorage.getItem(CHANGE_KEY) || 0); }
 function isDirty() { return localStorage.getItem(DIRTY_KEY) === '1'; }
 function clearDirty() { try { localStorage.removeItem(DIRTY_KEY); } catch (e) {} }
 
-export function isConfigured() { return !!(API_KEY && PROJECT); }
+export function isConfigured() { return !!(URL_ && KEY); }
 export function isSignedIn() { return !!session; }
 export function getSession() { return session; }
 export function isAdmin() { return !!(session && session.email && session.email.toLowerCase() === ADMIN_EMAIL && ADMIN_EMAIL); }
 export function onAuth(fn) { authListeners.add(fn); return () => authListeners.delete(fn); }
 function fireAuth() { authListeners.forEach((fn) => { try { fn(session); } catch (e) { console.warn(e); } }); }
 
+/* ---------------- عميل Supabase ---------------- */
+function client() {
+  if (!sb) {
+    sb = createClient(URL_, KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+        storageKey: 'hisabatek.session.v1',
+      },
+    });
+  }
+  return sb;
+}
+
+function remember(s) {
+  if (s && s.user) {
+    session = { uid: s.user.id, email: s.user.email || '' };
+    writeJSON(AUTH_KEY, session);
+  } else {
+    session = null;
+    writeJSON(AUTH_KEY, null);
+  }
+  fireAuth();
+}
+
 /* ---------------- رسائل الأخطاء بالعربي ---------------- */
-function arabicError(code) {
-  const map = {
-    EMAIL_EXISTS: 'الإيميل ده متسجل قبل كده — جرّب تدخل بيه',
-    EMAIL_NOT_FOUND: 'مفيش حساب بالإيميل ده',
-    INVALID_PASSWORD: 'كلمة السر غلط',
-    INVALID_LOGIN_CREDENTIALS: 'الإيميل أو كلمة السر غلط',
-    INVALID_EMAIL: 'الإيميل مش مكتوب صح',
-    MISSING_EMAIL: 'اكتب الإيميل',
-    MISSING_PASSWORD: 'اكتب كلمة السر',
-    WEAK_PASSWORD: 'كلمة السر ضعيفة — ٦ حروف أو أرقام على الأقل',
-    PASSWORD_DOES_NOT_MEET_REQUIREMENTS: 'كلمة السر ضعيفة — ٦ حروف أو أرقام على الأقل',
-    TOO_MANY_ATTEMPTS_TRY_LATER: 'محاولات كتير في وقت قصير — استنى شوية وحاول تاني',
-    USER_DISABLED: 'الحساب ده موقوف. كلّم خدمة العملاء',
-    OPERATION_NOT_ALLOWED: 'تسجيل الدخول بالإيميل مش مفعّل في المشروع',
-    TOKEN_EXPIRED: 'الجلسة انتهت — سجّل دخول تاني',
-    INVALID_REFRESH_TOKEN: 'الجلسة انتهت — سجّل دخول تاني',
-    INVALID_ID_TOKEN: 'الجلسة انتهت — سجّل دخول تاني',
-    PERMISSION_DENIED: 'مفيش صلاحية للبيانات دي',
-  };
-  return map[code] || 'حصل خطأ في الاتصال — جرّب تاني';
-}
-
-async function idt(method, body) {
-  if (!isConfigured()) throw new Error('الحسابات لسه مش متظبطة');
-  let r;
-  try {
-    r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${API_KEY}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
-  } catch (e) {
-    throw new Error('مفيش اتصال بالنت — جرّب تاني');
-  }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const code = (j && j.error && j.error.message) || 'UNKNOWN';
-    const err = new Error(arabicError(code));
-    err.code = code;
-    throw err;
-  }
-  return j;
-}
-
-/* ---------------- الجلسة ---------------- */
-function setSession(j) {
-  session = {
-    uid: j.localId || j.user_id || (session && session.uid),
-    email: j.email || (session && session.email) || '',
-    idToken: j.idToken || j.id_token,
-    refreshToken: j.refreshToken || j.refresh_token,
-    expiresAt: Date.now() + (Number(j.expiresIn || j.expires_in || 3600) - 60) * 1000,
-  };
-  writeJSON(AUTH_KEY, session);
-  fireAuth();
-  return session;
-}
-
-function clearSession() {
-  session = null;
-  try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
-  fireAuth();
-}
-
-async function ensureToken() {
-  if (!session) throw new Error('لازم تدخل الأول');
-  if (session.expiresAt > Date.now() + 5000) return session.idToken;
-  let r;
-  try {
-    r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(session.refreshToken),
-    });
-  } catch (e) { throw new Error('مفيش اتصال بالنت'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const code = (j && j.error && (j.error.message || j.error.status)) || 'INVALID_REFRESH_TOKEN';
-    if (/TOKEN|USER_DISABLED|INVALID_REFRESH/i.test(String(code))) { clearSession(); }
-    const err = new Error(arabicError(String(code).replace('auth/', '')));
-    err.code = code;
-    throw err;
-  }
-  setSession(j);
-  return session.idToken;
-}
-
-/* ---------------- Firestore عبر REST ---------------- */
-const DOC_ROOT = () => `projects/${PROJECT}/databases/(default)/documents`;
-const FS = () => `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
-const userPath = (uid) => `${DOC_ROOT()}/users/${uid}`;
-const chunkPath = (uid, kind, i) => `${userPath(uid)}/chunks/${kind}_${i}`;
-
-const sv = (s) => ({ stringValue: String(s == null ? '' : s) });
-const iv = (n) => ({ integerValue: String(Math.round(Number(n) || 0)) });
-const bv = (b) => ({ booleanValue: !!b });
-const fv = (field) => {
-  if (!field) return undefined;
-  if (field.stringValue !== undefined) return field.stringValue;
-  if (field.integerValue !== undefined) return Number(field.integerValue);
-  if (field.doubleValue !== undefined) return Number(field.doubleValue);
-  if (field.booleanValue !== undefined) return field.booleanValue;
-  if (field.timestampValue !== undefined) return field.timestampValue;
-  return undefined;
-};
-
-async function fsHeaders() {
-  const token = await ensureToken();
-  return { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
-}
-
-async function fsGet(path) {
-  const r = await fetch(`${FS()}/${path.replace(DOC_ROOT() + '/', '')}`, { headers: await fsHeaders() });
-  if (r.status === 404) return null;
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const st = (j && j.error && j.error.status) || 'ERROR';
-    const err = new Error(arabicError(st));
-    err.code = st;
-    throw err;
-  }
-  return j;
-}
-
-async function fsCommit(writes) {
-  if (!writes.length) return;
-  for (let i = 0; i < writes.length; i += BATCH) {
-    const part = writes.slice(i, i + BATCH);
-    const r = await fetch(`${FS()}:commit`, { method: 'POST', headers: await fsHeaders(), body: JSON.stringify({ writes: part }) });
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      const st = (j && j.error && j.error.status) || 'ERROR';
-      const err = new Error(arabicError(st));
-      err.code = st;
-      throw err;
-    }
-  }
-}
-
-async function fsBatchGet(paths) {
-  const out = {};
-  for (let i = 0; i < paths.length; i += 100) {
-    const part = paths.slice(i, i + 100);
-    const r = await fetch(`${FS()}:batchGet`, { method: 'POST', headers: await fsHeaders(), body: JSON.stringify({ documents: part }) });
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      const st = (j && j.error && j.error.status) || 'ERROR';
-      const err = new Error(arabicError(st));
-      err.code = st;
-      throw err;
-    }
-    const arr = await r.json();
-    for (const item of arr || []) {
-      if (item.found && item.found.name) out[item.found.name] = item.found;
-    }
-  }
-  return out;
+function arabicError(err) {
+  const raw = String((err && (err.message || err.error_description || err.code)) || '');
+  const m = raw.toLowerCase();
+  if (/invalid login credentials|invalid_grant/.test(m)) return 'الإيميل أو كلمة السر غلط';
+  if (/email not confirmed/.test(m)) return 'لازم تأكد الإيميل الأول — شوف بريدك';
+  if (/user already registered|already been registered/.test(m)) return 'الإيميل ده متسجل قبل كده — جرّب تدخل بيه';
+  if (/password should be at least|weak password|password.*too short/.test(m)) return 'كلمة السر ضعيفة — ٦ حروف أو أرقام على الأقل';
+  if (/unable to validate email|invalid email|email address.*invalid/.test(m)) return 'الإيميل مش مكتوب صح';
+  if (/email rate limit|over_email_send_rate_limit|too many/.test(m)) return 'محاولات كتير في وقت قصير — استنى شوية وحاول تاني';
+  if (/signups? not allowed|signup is disabled/.test(m)) return 'التسجيل مقفول دلوقتي — كلّم خدمة العملاء';
+  if (/failed to fetch|networkerror|load failed/.test(m)) return 'مفيش اتصال بالنت — جرّب تاني';
+  if (/jwt|token.*expired|refresh.*token/.test(m)) return 'الجلسة انتهت — سجّل دخول تاني';
+  if (/row-level security|permission denied|insufficient privilege/.test(m)) return 'مفيش صلاحية للبيانات دي';
+  if (/user is banned/.test(m)) return 'الحساب ده موقوف. كلّم خدمة العملاء';
+  return 'حصل خطأ — جرّب تاني';
 }
 
 /* ---------------- بناء اللقطة (snapshot) ---------------- */
-function hashStr(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
-  return h.toString(36) + ':' + s.length;
-}
-
 function buildSnapshot() {
   const s = state();
   const meta = {
@@ -249,6 +131,15 @@ function buildSnapshot() {
   return { meta, chunks };
 }
 
+function isRemoteEmpty(remote) {
+  if (!remote) return true;
+  const meta = remote.meta || {};
+  const shop = meta.shop || {};
+  const hasShop = !!(shop.name || shop.phone);
+  const hasRows = KINDS.some((k) => (remote.chunks[k] || []).length);
+  return !hasShop && !hasRows;
+}
+
 function isLocalEmpty() {
   const s = state();
   if (!s) return true;
@@ -257,52 +148,48 @@ function isLocalEmpty() {
 }
 
 /* ---------------- رفع البيانات ---------------- */
-async function push(create) {
+async function push() {
   const snap = buildSnapshot();
   const st = syncStore();
-  st.hashes = st.hashes || {};
   st.counts = st.counts || {};
-  const writes = [];
-  const now = Date.now();
   const uid = session.uid;
+  const now = Date.now();
 
-  const metaFields = {
-    json: sv(JSON.stringify(snap.meta)),
-    updatedAtMs: iv(now),
-    email: sv(session.email || ''),
-    shopName: sv((state().shop && state().shop.name) || ''),
+  const prof = {
+    id: uid,
+    email: session.email || '',
+    shop_name: (state().shop && state().shop.name) || '',
+    meta: JSON.stringify(snap.meta),
+    updated_ms: now,
+    updated_at: new Date(now).toISOString(),
   };
-  const metaMask = ['json', 'updatedAtMs', 'email', 'shopName'];
-  if (create) { metaFields.blocked = bv(false); metaMask.push('blocked'); }
-  writes.push({
-    update: { name: userPath(uid), fields: metaFields },
-    updateMask: { fieldPaths: metaMask },
-  });
+  const { error: pe } = await client().from('profiles').upsert(prof, { onConflict: 'id' });
+  if (pe) throw new Error(arabicError(pe));
 
+  const rows = [];
   const newCounts = {};
   for (const k of KINDS) {
     const parts = snap.chunks[k];
     newCounts[k] = parts.length;
     for (let i = 0; i < parts.length; i++) {
-      const json = JSON.stringify(parts[i]);
-      const h = hashStr(json);
-      const key = `${k}_${i}`;
-      if (st.hashes[key] === h) continue;
-      writes.push({
-        update: { name: chunkPath(uid, k, i), fields: { json: sv(json), n: iv(parts[i].length) } },
-        updateMask: { fieldPaths: ['json', 'n'] },
-      });
-      st.hashes[key] = h;
+      rows.push({ user_id: uid, kind: k, idx: i, json: JSON.stringify(parts[i]), n: parts[i].length });
     }
-    // مستندات زيادة من رفع قديم (البيانات قلّت أو اتقسمت بشكل مختلف)
+  }
+  if (rows.length) {
+    const { error } = await client().from('data_chunks').upsert(rows, { onConflict: 'user_id,kind,idx' });
+    if (error) throw new Error(arabicError(error));
+  }
+  // صفوف زيادة من رفع قديم (البيانات قلّت)
+  for (const k of KINDS) {
     const before = Number(st.counts[k] || 0);
-    for (let i = parts.length; i < before; i++) {
-      writes.push({ delete: chunkPath(uid, k, i) });
-      delete st.hashes[`${k}_${i}`];
+    const after = newCounts[k];
+    if (before > after) {
+      const { error } = await client().from('data_chunks').delete()
+        .eq('user_id', uid).eq('kind', k).gte('idx', after);
+      if (error) throw new Error(arabicError(error));
     }
   }
 
-  await fsCommit(writes);
   clearDirty();
   st.counts = newCounts;
   st.uid = uid;
@@ -315,31 +202,35 @@ async function push(create) {
 /* ---------------- تنزيل البيانات ---------------- */
 async function pull() {
   const uid = session.uid;
-  const doc = await fsGet(userPath(uid));
-  if (!doc || !doc.fields || !doc.fields.json) return null;
-  const meta = JSON.parse(fv(doc.fields.json) || '{}');
-  const counts = meta.counts || {};
-  const paths = [];
-  const wanted = [];
-  for (const k of KINDS) {
-    const c = Number(counts[k] || 0);
-    for (let i = 0; i < c; i++) { paths.push(chunkPath(uid, k, i)); wanted.push({ k, i }); }
-  }
-  const found = paths.length ? await fsBatchGet(paths) : {};
+  const [{ data: prof, error: pe }, { data: rows, error: ce }] = await Promise.all([
+    client().from('profiles').select('id,email,shop_name,blocked,updated_ms,meta').eq('id', uid).maybeSingle(),
+    client().from('data_chunks').select('kind,idx,json').eq('user_id', uid),
+  ]);
+  if (pe) throw new Error(arabicError(pe));
+  if (ce) throw new Error(arabicError(ce));
+  if (!prof) return null;
+  let meta = {};
+  try { meta = JSON.parse(prof.meta || '{}'); } catch (e) { meta = {}; }
+  meta = Object.assign({ shop: {}, counters: {}, counts: {}, totals: {}, createdAt: '' }, meta);
   const chunks = {};
   for (const k of KINDS) chunks[k] = [];
-  for (let idx = 0; idx < paths.length; idx++) {
-    const hit = found[paths[idx]];
-    if (!hit || !hit.fields || !hit.fields.json) continue;
-    try { chunks[wanted[idx].k].push(...JSON.parse(fv(hit.fields.json) || '[]')); } catch (e) { console.warn('chunk', e); }
+  const seen = {};
+  for (const r of rows || []) {
+    const k = r.kind;
+    if (!chunks[k]) chunks[k] = [];
+    if (seen[k] === undefined) seen[k] = 0;
+    try {
+      const arr = JSON.parse(r.json || '[]');
+      chunks[k].push(...arr);
+    } catch (e) { console.warn('chunk', e); }
   }
   return {
     meta,
     chunks,
-    updatedAtMs: Number(fv(doc.fields.updatedAtMs) || 0),
-    email: fv(doc.fields.email) || '',
-    shopName: fv(doc.fields.shopName) || '',
-    blocked: fv(doc.fields.blocked) === true,
+    updatedAtMs: Number(prof.updated_ms || 0),
+    email: prof.email || '',
+    shopName: prof.shop_name || '',
+    blocked: prof.blocked === true,
   };
 }
 
@@ -373,11 +264,10 @@ function applyRemote(remote) {
   st.uid = session.uid;
   st.mergedUid = session.uid;
   st.counts = remote.meta.counts || {};
-  st.hashes = {};
   saveSyncStore(st);
 }
 
-/* ---------------- دمج أول دخول (جهاز فيه بيانات + حساب فيه بيانات) ---------------- */
+/* ---------------- دمج أول دخول ---------------- */
 function stampOf(item) {
   if (!item || typeof item !== 'object') return 0;
   const t = item.updatedAt || item.at || item.createdAt || item.date || '';
@@ -408,25 +298,24 @@ function mergeShop(local, remote) {
   const out = Object.assign({}, local || {});
   const r = remote || {};
   for (const key of Object.keys(r)) {
-    const rv2 = r[key];
+    const rv = r[key];
     const lv = out[key];
     const emptyLocal = lv === undefined || lv === '' || lv === null || (Array.isArray(lv) && !lv.length);
-    if (emptyLocal && rv2 !== '' && rv2 !== null && rv2 !== undefined) out[key] = rv2;
+    if (emptyLocal && rv !== '' && rv !== null && rv !== undefined) out[key] = rv;
   }
   return out;
 }
-
-function mergeStates() {
+function localStateCopy() {
   const s = state();
-  const merged = {
+  const copy = {
     v: 1,
     createdAt: s.createdAt || new Date().toISOString(),
     shop: s.shop,
     counters: s.counters,
     license: s.license,
   };
-  for (const k of KINDS) merged[k] = s[k] || [];
-  return merged;
+  for (const k of KINDS) copy[k] = s[k] || [];
+  return copy;
 }
 
 /* ---------------- المزامنة ---------------- */
@@ -445,7 +334,7 @@ export async function syncNow(opts) {
       const uid = session.uid;
       const st = syncStore();
       if (st.uid !== uid) {
-        st.uid = uid; st.lastPulledAt = 0; st.hashes = {}; st.counts = {}; st.mergedUid = '';
+        st.uid = uid; st.lastPulledAt = 0; st.counts = {}; st.mergedUid = '';
         saveSyncStore(st);
       }
       const remote = await pull();
@@ -453,8 +342,9 @@ export async function syncNow(opts) {
         setStatus('error', 'الحساب موقوف');
         return { ok: false, reason: 'blocked' };
       }
-      if (!remote) {
-        await push(true);
+      if (!remote || isRemoteEmpty(remote)) {
+        // حساب جديد (أو الحساب لسه فاضي): بيانات الجهاز هي اللي تترفع
+        await push();
         setStatus('ok');
         return { ok: true, action: 'created' };
       }
@@ -466,23 +356,24 @@ export async function syncNow(opts) {
       const changed = localChangedAt();
       if (!st.mergedUid || st.mergedUid !== uid) {
         // أول دخول على الجهاز ده: ندمج الاتنين بدل ما نستبدل
-        const local = mergeStates();
+        const local = localStateCopy();
         const next = stateFrom(remote);
         next.shop = mergeShop(local.shop, remote.meta.shop);
+        const rc = remote.meta.counters || {};
         next.counters = {
-          sale: Math.max(Number(local.counters.sale || 1), Number(remote.meta.counters.sale || 1)),
-          purchase: Math.max(Number(local.counters.purchase || 1), Number(remote.meta.counters.purchase || 1)),
-          order: Math.max(Number(local.counters.order || 1), Number(remote.meta.counters.order || 1)),
+          sale: Math.max(Number(local.counters.sale || 1), Number(rc.sale || 1)),
+          purchase: Math.max(Number(local.counters.purchase || 1), Number(rc.purchase || 1)),
+          order: Math.max(Number(local.counters.order || 1), Number(rc.order || 1)),
         };
         for (const k of KINDS) next[k] = mergeArrays(local[k], next[k]);
         internalWrite = true;
         try { autoBackup(true); replaceState(next); load(); } finally { internalWrite = false; }
-        await push(false);
+        await push();
         setStatus('ok');
         return { ok: true, action: 'merged' };
       }
       if (isDirty() || changed > remote.updatedAtMs) {
-        await push(false);
+        await push();
         setStatus('ok');
         return { ok: true, action: 'uploaded' };
       }
@@ -518,22 +409,39 @@ export function markLocalChange() {
 
 /* ---------------- الدخول والخروج ---------------- */
 export async function signIn(email, password) {
-  const j = await idt('signInWithPassword', { email: String(email || '').trim(), password: String(password || ''), returnSecureToken: true });
-  setSession(j);
+  const mail = String(email || '').trim();
+  const pass = String(password || '');
+  const { data, error } = await client().auth.signInWithPassword({ email: mail, password: pass });
+  if (error) throw new Error(arabicError(error));
+  remember(data.session || { user: data.user });
   const r = await syncNow();
-  if (r.reason === 'blocked') { clearSession(); throw new Error('الحساب ده موقوف. كلّم خدمة العملاء'); }
+  if (r.reason === 'blocked') {
+    try { await client().auth.signOut(); } catch (e) {}
+    remember(null);
+    throw new Error('الحساب ده موقوف. كلّم خدمة العملاء');
+  }
   return session;
 }
 
 export async function signUp(email, password) {
-  const j = await idt('signUp', { email: String(email || '').trim(), password: String(password || ''), returnSecureToken: true });
-  setSession(j);
+  const mail = String(email || '').trim();
+  const pass = String(password || '');
+  const { data, error } = await client().auth.signUp({ email: mail, password: pass });
+  if (error) throw new Error(arabicError(error));
+  if (!data.session) {
+    throw new Error('الحساب اتعمل — افتح بريدك واضغط لينك التأكيد وبعدين ادخل.');
+  }
+  remember(data.session);
   await syncNow();
   return session;
 }
 
 export async function sendReset(email) {
-  await idt('sendOobCode', { requestType: 'PASSWORD_RESET', email: String(email || '').trim() });
+  const mail = String(email || '').trim();
+  const redirectTo = location.origin + location.pathname;
+  const { error } = await client().auth.resetPasswordForEmail(mail, { redirectTo });
+  if (error) throw new Error(arabicError(error));
+  return true;
 }
 
 export async function signOut() {
@@ -548,7 +456,8 @@ export async function signOut() {
       throw err;
     }
   }
-  clearSession();
+  try { await client().auth.signOut(); } catch (e) {}
+  remember(null);
   // نفضّي بيانات المحل من الجهاز (الترخيص بيفضل) عشان الحساب اللي بعده ما يشوفهاش
   internalWrite = true;
   try {
@@ -565,57 +474,39 @@ export async function signOut() {
   } finally { internalWrite = false; }
   try { localStorage.setItem(CHANGE_KEY, '0'); } catch (e) {}
   clearDirty();
-  saveSyncStore({ uid: '', lastPulledAt: 0, hashes: {}, counts: {}, mergedUid: '' });
+  saveSyncStore({ uid: '', lastPulledAt: 0, counts: {}, mergedUid: '' });
   return true;
 }
 
 /* ---------------- لوحة الإدارة ---------------- */
 export async function adminList() {
   if (!isAdmin()) throw new Error('مش مسموح');
-  const headers = await fsHeaders();
-  const r = await fetch(`${FS()}:runQuery`, {
-    method: 'POST', headers,
-    body: JSON.stringify({
-      structuredQuery: {
-        from: [{ collectionId: 'users' }],
-        orderBy: [{ field: { fieldPath: 'updatedAtMs' }, direction: 'DESCENDING' }],
-        limit: 300,
-      },
-    }),
-  });
-  const j = await r.json().catch(() => []);
-  if (!r.ok) {
-    const st = (j && j.error && j.error.status) || 'ERROR';
-    const err = new Error(arabicError(st));
-    err.code = st;
-    throw err;
-  }
-  const rows = [];
-  for (const item of Array.isArray(j) ? j : []) {
-    if (!item.document || !item.document.fields) continue;
-    const f = item.document.fields;
+  const { data, error } = await client().from('profiles')
+    .select('id,email,shop_name,blocked,updated_ms,meta')
+    .order('updated_ms', { ascending: false })
+    .limit(300);
+  if (error) throw new Error(arabicError(error));
+  return (data || []).map((p) => {
     let meta = {};
-    try { meta = JSON.parse(fv(f.json) || '{}'); } catch (e) {}
+    try { meta = JSON.parse(p.meta || '{}'); } catch (e) {}
     const totals = meta.totals || meta.counts || {};
-    rows.push({
-      uid: (item.document.name || '').split('/').pop(),
-      email: fv(f.email) || '',
-      shopName: fv(f.shopName) || '',
-      updatedAtMs: Number(fv(f.updatedAtMs) || 0),
-      blocked: fv(f.blocked) === true,
+    return {
+      uid: p.id,
+      email: p.email || '',
+      shopName: p.shop_name || '',
+      updatedAtMs: Number(p.updated_ms || 0),
+      blocked: p.blocked === true,
       products: Number(totals.products || 0),
       sales: Number(totals.sales || 0),
-    });
-  }
-  return rows;
+    };
+  });
 }
 
 export async function adminSetBlocked(uid, blocked) {
   if (!isAdmin()) throw new Error('مش مسموح');
-  await fsCommit([{
-    update: { name: userPath(uid), fields: { blocked: bv(!!blocked) } },
-    updateMask: { fieldPaths: ['blocked'] },
-  }]);
+  const { error } = await client().from('profiles').update({ blocked: !!blocked }).eq('id', uid);
+  if (error) throw new Error(arabicError(error));
+  return true;
 }
 
 /* ---------------- التشغيل ---------------- */
@@ -623,15 +514,30 @@ export function initCloud() {
   if (booted) return;
   booted = true;
   session = readJSON(AUTH_KEY, null);
-  if (session && session.expiresAt) fireAuth();
+  if (session && session.uid) fireAuth();
+  if (!isConfigured()) { setStatus('nosetup'); return; }
+
+  client().auth.onAuthStateChange((evt, s) => {
+    if (s && s.user) remember(s);
+    else if (evt === 'SIGNED_OUT') remember(null);
+  });
+  client().auth.getSession().then(({ data }) => {
+    const s = data && data.session;
+    if (s && s.user) {
+      if (!session || session.uid !== s.user.id) remember(s);
+      scheduleSync(1500);
+    } else if (session) {
+      remember(null);
+    }
+  }).catch(() => {});
+
   window.addEventListener('online', () => { if (session) scheduleSync(1200); });
   window.addEventListener('offline', () => setStatus('offline'));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && session) scheduleSync(1500);
   });
   setInterval(() => {
-    if (session && navigator.onLine !== false && localChangedAt() > syncStore().lastPulledAt) syncNow({ quiet: true });
+    if (session && navigator.onLine !== false && (isDirty() || localChangedAt() > syncStore().lastPulledAt)) syncNow({ quiet: true });
   }, 120000);
   if (session) scheduleSync(2500);
-  if (!isConfigured()) setStatus('nosetup');
 }
