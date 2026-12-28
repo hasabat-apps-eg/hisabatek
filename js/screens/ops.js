@@ -4,6 +4,7 @@ import { state, allSalesSorted, createPurchase, addExpense, supplier, supplierBa
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { invoiceHTML, printInvoice, shareInvoice } from '../print.js';
+import { isFresh, freshCount } from '../live.js';
 
 /* ---------------- الفواتير ---------------- */
 let invFilter = 'all';
@@ -25,6 +26,10 @@ export function invoices(root) {
   root.innerHTML = `
     <div class="page-head"><div><h1>الفواتير</h1><div class="sub">${rows.length} فاتورة · ${money(sum)}</div></div>
       <button class="btn btn-primary btn-sm" id="newsale"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>بيع</button></div>
+    ${freshCount() ? `<div class="kds-status" id="go-kds" style="display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink);cursor:pointer">
+      <span><b>${freshCount()}</b> طلب جديد وصل من جهاز تاني</span>
+      ${state().shop.preset === 'clothes' ? '' : '<span class="chip ok">شاشة المطبخ ›</span>'}
+    </div>` : ''}
     <div class="search" style="margin-bottom:10px">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="iq" placeholder="رقم الفاتورة أو اسم العميل" value="${esc(invQ)}">
@@ -36,7 +41,7 @@ export function invoices(root) {
     </div>
     ${rows.length ? `<div class="card list">${rows.map((s) => `<div class="list-item" data-inv="${s.id}">
       <div class="avatar gray">#${s.no}</div>
-      <div class="grow"><div class="li-title">${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}</div>
+      <div class="grow"><div class="li-title">${esc(s.customerName || (s.method === 'credit' ? 'عميل آجل' : 'عميل نقدي'))}${isFresh(s.id) ? ' <span class="chip ok" style="font-size:10.5px;padding:3px 7px;vertical-align:middle">جديد</span>' : ''}</div>
         <div class="li-sub">${relDay(s.at)} · ${fmtTime(s.at)} · ${s.items.length} صنف${s.table ? ' · طاولة ' + esc(s.table) : ''}${s.empName ? ' · ' + esc(s.empName) : ''}${s.otype === 'delivery' ? ' · دليفري' : (s.otype === 'dine' ? ' · صالة' : '')}</div></div>
       <div class="li-end"><div class="amount">${money(s.total, false)}</div>
         <div class="small ${s.method === 'credit' && n(s.paid) < n(s.total) ? 'amount neg' : 'muted'}">${s.method === 'credit' ? (n(s.paid) < n(s.total) ? 'آجل' : 'مدفوع') : (s.method === 'cod' ? 'عند الاستلام' : 'كاش')}</div></div>
@@ -47,6 +52,8 @@ export function invoices(root) {
   iq.oninput = () => { invQ = iq.value; const p = iq.selectionStart; invoices(root); const el = root.querySelector('#iq'); el.focus(); el.setSelectionRange(p, p); };
   root.querySelectorAll('[data-inv]').forEach((el) => el.onclick = () => go('/invoice/' + el.dataset.inv));
   root.querySelector('#newsale').onclick = () => go('/sale');
+  const gk = root.querySelector('#go-kds');
+  if (gk) gk.onclick = () => go('/kitchen');
 }
 
 /* ---------------- معاينة فاتورة ---------------- */
