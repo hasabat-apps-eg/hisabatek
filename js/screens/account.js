@@ -3,6 +3,7 @@ import { esc, h, toast, fmtDate, fmtTime, confirmBox } from '../util.js';
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import * as cloud from '../cloud.js';
+import { newBadge } from '../whatsnew.js';
 
 /* ---------------- بوابة الدخول (شاشة كاملة قبل التطبيق) ---------------- */
 export function showGate(onDone) {
@@ -213,7 +214,7 @@ async function adminScreen(root) {
         <div class="li-sub">${esc(r.shopName || 'من غير اسم محل')} · ${r.updatedAtMs ? fmtDate(new Date(r.updatedAtMs).toISOString()) : 'ما فتحش'} · ${r.blocked ? 'موقوف' : 'شغال'}</div>
       </div>
       <button class="btn btn-sm ${r.blocked ? 'btn-soft' : 'btn-ghost'}" data-block="${esc(r.uid)}" data-to="${r.blocked ? '0' : '1'}">${r.blocked ? 'تشغيل' : 'إيقاف'}</button>
-      <button class="btn btn-sm btn-danger" data-del="${esc(r.uid)}" data-mail="${esc(r.email)}" style="margin-inline-start:6px">حذف</button>
+      <button class="btn btn-sm btn-danger" data-del="${esc(r.uid)}" data-mail="${esc(r.email)}" style="margin-inline-start:6px">حذف${newBadge('admin.delete')}</button>
     </div>`).join('')}</div>
     <div class="small muted" style="margin:14px 4px;line-height:1.8">«إيقاف» بيمنع الحساب من الدخول للمزامنة وبياناته بتفضل زي ما هي. «حذف» بيشيل الحساب وكل بياناته نهائياً ومش بيرجع.</div>`;
 

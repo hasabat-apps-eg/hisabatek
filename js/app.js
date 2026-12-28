@@ -27,7 +27,14 @@ import * as menuonline from './screens/menuonline.js';
 import { showGate } from './screens/account.js';
 import { initCloud, markLocalChange, isSignedIn, isConfigured, syncNow } from './cloud.js';
 import { initLive, onArrival } from './live.js';
-import { showWhatsNew } from './whatsnew.js';
+import { showWhatsNew, markNewSeen } from './whatsnew.js';
+
+// شاشة اتفتحت = علامة «جديد» بتتشال (الميكانيزم في whatsnew.js)
+const ROUTE_FLAGS = {
+  'menu-online': 'more.menu-online',
+  kitchen: 'more.kitchen',
+  admin: 'admin.delete',
+};
 
 const SCREENS = {
   home, sale, products, product: products,
@@ -101,6 +108,8 @@ export function render() {
     const clean = location.hash.split('?')[0];
     history.replaceState(null, '', location.pathname + location.search + clean);
   }
+  const flag = ROUTE_FLAGS[route.name];
+  if (flag) markNewSeen([flag]);
   renderHeader();
   applyCashierClass();
   setTabLabels();

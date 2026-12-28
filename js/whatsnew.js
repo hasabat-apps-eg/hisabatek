@@ -7,6 +7,12 @@ import { prefs, setPref } from './store.js';
 import { APP_VERSION } from './config.js';
 
 export const NOTES = {
+  '1.9.1': [
+    'علامة «جديد» بقت بتظهر على الحاجات الجديدة جوه التطبيق نفسه — على «المنيو الأونلاين» و«طلبات المطبخ» في «المزيد»، وعلى زر الحذف في شاشة الإدارة — عشان تلاقيها من غير ما تدوّر.',
+    'أول مرة تفتح «المزيد» بعد التحديث هتلاقي سهم صغير على «المنيو الأونلاين». العلامة بتتشال لوحدها أول ما تفتح الشاشة، أو أول ما تقفل شيت «الجديد في النسخة».',
+    'لو جهازك لسه على نسخة قديمة، «المزيد» بيوريك كارت تحديث في الأول — اضغط «تحديث» والتطبيق يحدّث نفسه من غير ما بياناتك تتأثر.',
+    'المنيو الأونلاين: كود QR على الطاولة، الزبون يطلب من موبايله من غير تسجيل دخول، والطلب ينزل على الكاشير والمطبخ في ثواني.',
+  ],
   '1.9.0': [
     'المنيو الأونلاين: حط كود QR على كل طاولة، والزبون يفتح منيو محلك على موبايله من غير ما ينزّل تطبيق ومن غير ما يسجل دخول، يختار الأصناف ويبعت طلبه.',
     'الطلب بينزل على طول في شاشة الفواتير (بشارة «أونلاين») وفي شاشة المطبخ، مع رقم الطاولة أو اسم العميل، وتقدر تقبله وتطبعه وتعلّمه «تم».',
@@ -24,10 +30,59 @@ export const NOTES = {
   ],
 };
 
+/* ══════════════════════════════════════════════════════════════
+   علامات «جديد» — ميكانيزم واحد بيتعاد استخدامه كل نسخة
+   • كل نسخة ليها قائمة معرّفات (flags) للحاجات الجديدة فيها.
+   • الشاشة أو الزرار بيطلب العلامة بـ newBadge(id) / isNew(id).
+   • العلامة بتتشال لما الزبون يفتح الشاشة (markNewSeen) أو يقفل
+     شيت «ما الجديد» (markAllNewSeen) — وبتتحفظ في نفس مكان
+     حفظ «النسخة اللي اتشافت» (prefs).
+   ══════════════════════════════════════════════════════════════ */
+export const NEW_FLAGS = {
+  '1.9.1': ['more.menu-online', 'more.kitchen', 'admin.delete'],
+};
+
+// أول مرة يفتح «المزيد» بعد التحديث: سهم إرشادي على أهم حاجة جديدة
+export const POINTER_FLAG = 'more.menu-online';
+
+function flagStore() {
+  const p = prefs();
+  const raw = p.newSeen;
+  const cur = APP_VERSION;
+  if (raw && raw.v === cur && Array.isArray(raw.ids)) return raw;
+  return { v: cur, ids: [] };
+}
+
+export function activeFlags() {
+  const list = NEW_FLAGS[APP_VERSION] || [];
+  const seen = new Set(flagStore().ids);
+  return list.filter((f) => !seen.has(f));
+}
+
+export function isNew(id) { return activeFlags().indexOf(id) !== -1; }
+
+// علامة صغيرة جوه أي صف أو زرار
+export function newBadge(id, label) {
+  return isNew(id) ? `<span class="new-badge">${esc(label || 'جديد')}</span>` : '';
+}
+
+export function markNewSeen(ids) {
+  const list = [].concat(ids || []);
+  if (!list.length) return;
+  const st = flagStore();
+  const set = new Set(st.ids);
+  let changed = false;
+  for (const id of list) if (!set.has(id)) { set.add(id); changed = true; }
+  if (changed) setPref('newSeen', { v: APP_VERSION, ids: [...set] });
+}
+
+export function markAllNewSeen() { markNewSeen(NEW_FLAGS[APP_VERSION] || []); }
+
 export function notesFor(v) { return NOTES[v] || []; }
 export function seenVersion() { return prefs().whatsNewSeen || ''; }
 
-export function showWhatsNew(force) {
+export function showWhatsNew(force, opts) {
+  const clear = !!(opts && opts.clearOnClose);
   const v = APP_VERSION;
   const items = notesFor(v);
   if (!items.length) return null;
@@ -39,7 +94,9 @@ export function showWhatsNew(force) {
       </div>
       <div class="small muted" style="margin-top:10px;line-height:1.7">كل بياناتك وحسابك زي ما هما — التحديث مش بيمسح أي حاجة.</div>`,
     foot: '<button class="btn btn-primary btn-block" data-x>تمام</button>',
-    onMount(el, close) { el.querySelector('[data-x]').onclick = close; },
+    onMount(el, close) {
+      el.querySelector('[data-x]').onclick = () => { if (clear) markAllNewSeen(); close(); };
+    },
   });
   setPref('whatsNewSeen', v);
   return sh;

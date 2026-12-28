@@ -340,3 +340,12 @@ body.cashier .cashier-badge{display:inline-flex!important}
 
 /* شريط التحديث ثابت تحت — نسيب مساحة تحته عشان ما يغطّيش أزرار آخر الشاشة */
 body.has-bar .view{padding-bottom:calc(var(--nav-h) + 76px)}
+
+/* ---------- علامات «جديد» (whatsnew.js) ---------- */
+.new-badge{display:inline-flex;align-items:center;justify-content:center;margin-inline-start:7px;background:var(--goldsoft,#F6E7C6);color:#7A5518;border:1px solid #E8D3A6;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;vertical-align:middle;letter-spacing:.2px}
+.list-item.is-new{background:linear-gradient(90deg,transparent,rgba(199,154,59,.10))}
+.list-item.is-new .li-title{color:var(--ink)}
+.new-arrow{display:inline-block;font-size:17px;font-weight:800;color:#B8862B;animation:newPoint 1.25s ease-in-out infinite}
+@keyframes newPoint{0%,100%{transform:translateX(0);opacity:.65}50%{transform:translateX(-5px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.new-arrow{animation:none}}
+.upd-card{border:1px solid #E8D3A6;background:linear-gradient(180deg,#FFFDF7,#fff)}

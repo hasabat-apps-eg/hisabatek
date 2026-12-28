@@ -10,7 +10,7 @@ import { contactHTML } from '../contact.js';
 import { diagRows, bugReportLink, platform } from '../diag.js';
 import { APP_VERSION } from '../config.js';
 import { checkUpdate } from '../update.js';
-import { showWhatsNew } from '../whatsnew.js';
+import { showWhatsNew, newBadge, isNew, markNewSeen, POINTER_FLAG } from '../whatsnew.js';
 import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
 import { cashierOn, hasCashierCode, setCashierCode, verifyCashierCode, turnOffCashier, turnOnCashier, applyCashierClass } from '../cashier.js';
@@ -44,11 +44,13 @@ const I = {
   qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/>',
 };
 
-function row(icon, title, sub, action, attr = '') {
-  return `<div class="list-item" ${attr}>
+function row(icon, title, sub, action, attr = '', flag = '') {
+  const fresh = !!(flag && isNew(flag));
+  const point = fresh && flag === POINTER_FLAG;
+  return `<div class="list-item${fresh ? ' is-new' : ''}" ${attr}>
     <div class="avatar gray" style="background:var(--paper2)"><svg viewBox="0 0 24 24" style="width:19px;height:19px">${icon}</svg></div>
-    <div class="grow"><div class="li-title">${title}</div>${sub ? `<div class="li-sub">${sub}</div>` : ''}</div>
-    <div class="li-end muted">›</div>
+    <div class="grow"><div class="li-title">${title}${fresh ? newBadge(flag) : ''}</div>${sub ? `<div class="li-sub">${sub}</div>` : ''}</div>
+    <div class="li-end muted">${point ? '<span class="new-arrow" aria-hidden="true">←</span>' : '›'}</div>
   </div>`;
 }
 
@@ -59,6 +61,8 @@ function hub(root) {
   const lic = st.mode === 'owner' ? 'مفعّل — حساب المالك' : st.mode === 'active' ? (st.daysLeft > 7000 ? 'مفعّل — مدى الحياة' : `مفعّل حتى ${fmtDate(st.until)}`) : st.mode === 'trial' ? `تجربة مجانية · باقي ${st.daysLeft} يوم` : 'التجربة انتهت';
   root.innerHTML = `
     <div class="page-head"><div><h1>المزيد</h1><div class="sub">${L().business}</div></div></div>
+
+    <div id="upd-card"></div>
 
     <div class="card pad row" style="gap:12px">
       <div class="avatar" style="width:48px;height:48px;border-radius:15px;background:linear-gradient(160deg,#1E4373,#0F2544);color:#fff">
@@ -75,8 +79,8 @@ function hub(root) {
       ${row(I.cart, 'المشتريات', 'شراء بضاعة وتحديث التكلفة', '', 'data-go="/purchases"')}
       ${row(I.up, 'المصاريف', 'إيجار، كهرباء، مرتبات', '', 'data-go="/expenses"')}
       ${row(I.inv, 'تقفيل اليوم', 'المتوقع في الدرج مقابل اللي عدّيته', '', 'data-go="/close"')}
-      ${state().shop.preset === 'clothes' ? '' : row(I.fire, 'طلبات المطبخ', 'شاشة جهاز المطبخ — الطلبات بتيجي لوحدها وتتطبع', '', 'data-go="/kitchen"')}
-      ${state().shop.preset === 'clothes' ? '' : row(I.qr, 'المنيو الأونلاين', 'كود QR على الطاولة — الزبون يطلب من موبايله', '', 'data-go="/menu-online"')}
+      ${state().shop.preset === 'clothes' ? '' : row(I.fire, 'طلبات المطبخ', 'شاشة جهاز المطبخ — الطلبات بتيجي لوحدها وتتطبع', '', 'data-go="/kitchen"', 'more.kitchen')}
+      ${state().shop.preset === 'clothes' ? '' : row(I.qr, 'المنيو الأونلاين', 'كود QR على الطاولة — الزبون يطلب من موبايله', '', 'data-go="/menu-online"', 'more.menu-online')}
       ${row(I.truck, 'الأوردرات والشحن', 'طلبات العملاء والمندوبين', '', 'data-go="/orders"')}
     </div>
 
@@ -109,7 +113,26 @@ function hub(root) {
   `;
   root.querySelectorAll('[data-go]').forEach((el) => el.onclick = () => go(el.dataset.go));
   const upd = root.querySelector('[data-updates]'); if (upd) upd.onclick = () => updatesSheet();
-  const wn = root.querySelector('[data-whatsnew]'); if (wn) wn.onclick = () => showWhatsNew(true);
+  const wn = root.querySelector('[data-whatsnew]'); if (wn) wn.onclick = () => showWhatsNew(true, { clearOnClose: true });
+  const card = root.querySelector('#upd-card');
+  if (card) {
+    // جهاز على نسخة قديمة: كارت التحديث هو اللي بيوصّله للحاجات الجديدة
+    checkUpdate().then((u) => {
+      if (!u || !card.isConnected) return;
+      card.innerHTML = `<div class="card pad upd-card">
+        <div class="row" style="gap:10px;align-items:flex-start">
+          <div class="avatar gold" style="background:var(--goldsoft);color:#7A5518"><svg viewBox="0 0 24 24" style="width:19px;height:19px">${I.down}</svg></div>
+          <div class="grow">
+            <div class="li-title">في تحديث جديد (${esc(u.version)})</div>
+            <div class="li-sub">فيه «المنيو الأونلاين» — كود QR على الطاولة والزبون يطلب من موبايله.</div>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-block" id="upd-now" style="margin-top:10px">تحديث دلوقتي</button>
+      </div>`;
+      const b = card.querySelector('#upd-now');
+      if (b) b.onclick = () => applyUpdate('بنحدّث التطبيق لنسخة ' + u.version + '… بياناتك وحسابك في أمان');
+    }).catch(() => {});
+  }
   const bug = root.querySelector('[data-bug]'); if (bug) bug.onclick = () => openBug();
   root.querySelector('#install').onclick = () => go('/install');
   root.querySelector('[data-about]').onclick = () => sheet({
