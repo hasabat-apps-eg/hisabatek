@@ -21,6 +21,9 @@ import * as people from './screens/people.js';
 import * as more from './screens/more.js';
 import * as ops from './screens/ops.js';
 import * as orders from './screens/orders.js';
+import * as account from './screens/account.js';
+import { showGate } from './screens/account.js';
+import { initCloud, markLocalChange, isSignedIn, isConfigured } from './cloud.js';
 
 const SCREENS = {
   home, sale, products, product: products,
@@ -28,11 +31,13 @@ const SCREENS = {
   more, settings: more, setup: more, license: more, backup: more, install: more, close: more,
   purchases: ops, expenses: ops, invoices: ops, invoice: ops,
   orders, order: orders,
+  account, admin: account,
 };
 const TABS = {
   home: 'home', sale: 'sale', products: 'products', product: 'products',
   people: 'people', customer: 'people', supplier: 'people',
   more: 'more', settings: 'more', purchases: 'more', expenses: 'more', invoices: 'more', license: 'more', backup: 'more', install: 'more', setup: '', orders: 'more', order: 'more', close: 'more',
+  account: 'more', admin: 'more',
 };
 
 let deferredInstall = null;
@@ -364,7 +369,19 @@ function forgotSheet(lockEl, onDone) {
 function boot() {
   load();
   ensureLicense();
+  // الحساب والمزامنة: بيبدأ قبل أي حاجة، وبوابته بتقف قبل التطبيق لو مش داخل
+  initCloud();
+  onChange(markLocalChange);
   const b = $('#boot'); if (b) b.remove();
+  // لو إعدادات Firebase فاضية (نسخة قديمة أو نشر ناقص) التطبيق بيكمل عادي من غير بوابة
+  if (!isSignedIn() && isConfigured()) {
+    showGate(() => startApp());
+    return;
+  }
+  startApp();
+}
+
+function startApp() {
   $('#app').hidden = false;
   if (hasPin() && !isUnlocked()) showAppLock();
   bindRender(render);
