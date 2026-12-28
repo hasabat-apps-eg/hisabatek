@@ -1,4 +1,4 @@
-const V = 'hisabatek-v1.15.2';
+const V = 'hisabatek-v1.15.3';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './css/app.css', './css/print.css',
@@ -11,7 +11,10 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(V).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // بنجيب الملفات من الشبكة مباشرة (cache:'reload') عشان كاش المتصفح
+  // ما يخدمناش نسخة قديمة وقت التثبيت
+  const reqs = ASSETS.map((u) => new Request(new URL(u, self.registration.scope).href, { cache: 'reload' }));
+  e.waitUntil(caches.open(V).then((c) => c.addAll(reqs)).then(() => self.skipWaiting()));
 });
 self.addEventListener('message', (e) => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
@@ -36,7 +39,7 @@ self.addEventListener('fetch', (e) => {
     }));
     return;
   }
-  e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => {
+  e.respondWith(caches.match(req).then((hit) => hit || fetch(req, { cache: 'reload' }).then((r) => {
     if (r.ok) { const cp = r.clone(); caches.open(V).then((c) => c.put(req, cp)); }
     return r;
   }).catch(() => hit)));
