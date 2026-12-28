@@ -48,7 +48,25 @@ export const NOTES = {
    ══════════════════════════════════════════════════════════════ */
 export const NEW_FLAGS = {
   '1.9.1': ['more.menu-online', 'more.kitchen', 'admin.delete'],
+  '1.9.3': ['more.menu-online', 'more.kitchen', 'admin.delete'],
 };
+
+// أقرب قائمة علامات للنسخة الحالية (أو أقدم منها) — عشان النسخة الجديدة
+// تورث علامات النسخة اللي قبلها لو مالهاش قائمة خاصة بيها
+function flagsFor(version) {
+  const cmp = (a, b) => {
+    const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0);
+    const pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d > 0 ? 1 : -1;
+    }
+    return 0;
+  };
+  const keys = Object.keys(NEW_FLAGS).filter((k) => cmp(k, version) <= 0).sort(cmp);
+  const key = keys[keys.length - 1];
+  return key ? NEW_FLAGS[key] : [];
+}
 
 // أول مرة يفتح «المزيد» بعد التحديث: سهم إرشادي على أهم حاجة جديدة
 export const POINTER_FLAG = 'more.menu-online';
@@ -62,7 +80,7 @@ function flagStore() {
 }
 
 export function activeFlags() {
-  const list = NEW_FLAGS[APP_VERSION] || [];
+  const list = flagsFor(APP_VERSION);
   const seen = new Set(flagStore().ids);
   return list.filter((f) => !seen.has(f));
 }
@@ -84,7 +102,7 @@ export function markNewSeen(ids) {
   if (changed) setPref('newSeen', { v: APP_VERSION, ids: [...set] });
 }
 
-export function markAllNewSeen() { markNewSeen(NEW_FLAGS[APP_VERSION] || []); }
+export function markAllNewSeen() { markNewSeen(flagsFor(APP_VERSION)); }
 
 export function notesFor(v) { return NOTES[v] || []; }
 export function seenVersion() { return prefs().whatsNewSeen || ''; }
