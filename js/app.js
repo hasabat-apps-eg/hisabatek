@@ -224,10 +224,14 @@ function showBar({ id, text, action, onAction }) {
     ${action ? '<button class="ub-x" aria-label="إغلاق">✕</button>' : ''}
   </div>`);
   document.body.appendChild(el);
+  // الشريط ثابت تحت، فلازم نسيب مساحة تحته في الشاشة
+  // وإلا يغطّي أزرار آخر الصفحة (زي «مسح كل البيانات») ويبلع الضغطات
+  document.body.classList.add('has-bar');
+  const drop = () => { el.remove(); if (!document.querySelector('.updatebar')) document.body.classList.remove('has-bar'); };
   const b = el.querySelector('.btn');
   if (b) b.onclick = () => { onAction(); };
   const x = el.querySelector('.ub-x');
-  if (x) x.onclick = () => el.remove();
+  if (x) x.onclick = () => drop();
 }
 
 const UPD_KEY = 'hisabatek.upd.v1';
