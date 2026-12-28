@@ -127,7 +127,7 @@ function setup(root) {
     <div style="padding:14px 2px 0">
       <div class="lock-mark" style="margin:0 0 14px">ح</div>
       <h1 style="font-size:24px;font-weight:700;letter-spacing:-.4px">أهلاً بيك في حساباتك</h1>
-      <p class="muted" style="font-size:13.5px;margin-top:6px">دقيقتين ونكون جاهزين. بياناتك بتتخزن على جهازك وبتشتغل بدون إنترنت.</p>
+      <p class="muted" style="font-size:13.5px;margin-top:6px">دقيقتين ونكون جاهزين. بياناتك بتتخزن على جهازك وبتشتغل بدون إنترنت، وبتتزامن مع حسابك عشان تفتح من أكتر من جهاز</p>
     </div>
     <div class="card pad" style="margin-top:16px">
       <div class="field"><label>اسم المحل / المطعم</label>
