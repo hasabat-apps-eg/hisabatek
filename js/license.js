@@ -1,5 +1,6 @@
 // الترخيص: تجربة 7 أيام + كود تنشيط موقّع يعمل بدون إنترنت
 import { state, save } from './store.js';
+import { isAdmin } from './cloud.js';
 
 // سر التوقيع — لازم يطابق SECRET في tools/gen-activation.mjs
 const SECRET = 'hsb.v1.7Qm4xR9tK2pL8vN3wZ6yB1cD5fG0hJ';
@@ -65,6 +66,8 @@ export function daysLeftInTrial() {
 export function licenseStatus() {
   const L = state().license || {};
   const now = Date.now();
+  // حساب المالك (adminEmail) مفعّل على طول: من غير تجربة ولا كود، على أي جهاز يسجّل عليه
+  if (isAdmin()) return { mode: 'owner', daysLeft: 0, deviceId: L.deviceId };
   if (L.activatedUntil) {
     const until = new Date(L.activatedUntil).getTime();
     if (until > now) {

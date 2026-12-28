@@ -47,6 +47,7 @@ function setTrialChip() {
   const txt = $('#trial-chip-text');
   const st = licenseStatus();
   if (!chip) return;
+  if (st.mode === 'owner') { chip.hidden = true; return; }
   if (st.mode === 'active') {
     chip.hidden = false; chip.classList.remove('warn');
     txt.textContent = st.daysLeft > 30 ? 'مفعّل' : `مفعّل · ${st.daysLeft} يوم`;
