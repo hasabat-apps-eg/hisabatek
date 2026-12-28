@@ -252,9 +252,17 @@ async function flushBeforeUpdate() {
 export async function applyUpdate(text) {
   if (updating) return;
   updating = true;
-  showBar({ id: 'bar-update', text: text || 'بيتم تحديث التطبيق… بياناتك وحسابك وكل اللي سجلته في أمان' });
+  const message = text || 'بيتم تحديث التطبيق… بياناتك وحسابك وكل اللي سجلته في أمان';
+  const existingBar = document.getElementById('bar-update');
+  if (existingBar) {
+    const label = existingBar.querySelector('.ub-txt');
+    if (label) label.textContent = message;
+    existingBar.querySelectorAll('button').forEach((button) => button.remove());
+  } else {
+    showBar({ id: 'bar-update', text: message });
+  }
   await flushBeforeUpdate();
-  setTimeout(() => { location.replace(location.pathname + location.search + location.hash); }, 600);
+  setTimeout(() => { location.reload(); }, 600);
 }
 
 // لو فيه شيت مفتوح (يعني المستخدم في نص شغل) بنستنه، وبنسيبه هو يضغط
