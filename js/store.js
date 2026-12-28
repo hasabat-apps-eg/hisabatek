@@ -15,7 +15,7 @@ const listeners = new Set();
    مولّد على الجهاز، وكل تعديل بياخد وقت (updatedAt) عشان الأحدث
    يكسب. الحذف بيتسجّل «شاهدة» (tombstone) عشان مايرجعش تاني.
    ══════════════════════════════════════════════════════════════ */
-export const KINDS = ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances', 'dayCloses', 'refunds'];
+export const KINDS = ['products', 'customers', 'suppliers', 'employees', 'sales', 'purchases', 'payments', 'expenses', 'orders', 'remittances', 'dayCloses', 'refunds', 'kds'];
 
 // كود الجهاز: ٣ حروف/أرقام بتتولد مرة واحدة وبتبقى بادئة أرقام الفواتير
 // عشان جهازين ما يطلعوش نفس رقم الفاتورة أبداً
@@ -79,7 +79,7 @@ export function freshState() {
       preset: 'restaurant', thanks: 'شكراً لتعاملكم معنا', lowStock: 5, openingCash: 0, trackStock: true,
     },
     products: [], customers: [], suppliers: [], employees: [],
-    sales: [], purchases: [], payments: [], expenses: [], orders: [], remittances: [], dayCloses: [], refunds: [],
+    sales: [], purchases: [], payments: [], expenses: [], orders: [], remittances: [], dayCloses: [], refunds: [], kds: [],
     counters: { sale: 1, purchase: 1, order: 1 },
     license: { deviceId: '', trialStart: null, activatedUntil: null, code: '' },
   };
@@ -122,6 +122,9 @@ function migrate(data) {
     for (const p of need) p.stock0 = r2(n(p.stock) - (delta.get(p.id) || 0));
   }
   for (const k of KINDS) for (const r of d[k]) if (!r.updatedAt) r.updatedAt = stampOfRec(r) || Date.now();
+  // حالات المطبخ بترتبط بفاتورة موجودة — أي سجل لفاتورة اتمسحت بيتشال
+  const saleIds = new Set((d.sales || []).map((s) => s.id));
+  d.kds = (d.kds || []).filter((k) => k && k.sid && saleIds.has(k.sid));
   d.v = 1;
   return d;
 }
@@ -538,6 +541,9 @@ export function orderStats() {
 export function createSale(sale) {
   const no = takeNo('sale');
   const s = Object.assign({ id: uid('s_'), no, at: new Date().toISOString(), method: 'cash', cid: '', paid: 0, disc: 0, note: '', table: '' }, sale);
+  // معرّف الجهاز اللي عمل الفاتورة: بيمنع إن الجهاز نفسه يزعّق
+  // لنفسه بنغمة «طلب جديد» لما يشوف الفاتورة اللي عملها
+  if (!s.dev) s.dev = deviceCode();
   S.sales.push(s);
   // خصم المخزون
   for (const it of s.items) {
@@ -695,6 +701,59 @@ export function partialReturn(id, qtys) {
   if (!o.items.length) { o.status = 'returned'; }
   save();
   return o;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   المطبخ: كل فاتورة ليها سجل حالة لوحده (مش جوه الفاتورة نفسها)
+   عشان تعليم «تم» من المطبخ ما يلمسش الفاتورة ولا يكتب فوق
+   تعديل الكاشير. السجل بيتزامن زي أي سجل تاني.
+   ══════════════════════════════════════════════════════════════ */
+export function kitchenRec(sid) {
+  return (S.kds || []).find((k) => k.sid === sid) || null;
+}
+
+export function kitchenState(sid) {
+  const r = kitchenRec(sid);
+  return r ? r.state : '';
+}
+
+// '' = رجّع الطلب للطابور، 'done' = اتعمل/اتسلّم
+export function setKitchenState(sid, st) {
+  if (!S.kds) S.kds = [];
+  const at = new Date().toISOString();
+  const rec = kitchenRec(sid);
+  if (!st) {
+    if (rec) { S.kds = S.kds.filter((k) => k.sid !== sid); save(); }
+    return null;
+  }
+  if (rec) { rec.state = st; rec.at = at; }
+  else S.kds.push({ id: uid('k_'), sid, state: st, at });
+  save();
+  return rec;
+}
+
+function kitchenDoneSet() {
+  const m = new Map();
+  for (const k of S.kds || []) if (k && k.state === 'done' && k.sid) m.set(k.sid, k.at || '');
+  return m;
+}
+
+// طلبات النهاردة اللي لسه ما اتعملتش — الأحدث فوق
+export function kitchenQueue() {
+  const today = dayKey(new Date());
+  const done = kitchenDoneSet();
+  return S.sales
+    .filter((s) => s && dayKey(s.at) === today && !done.has(s.id))
+    .sort((a, b) => new Date(b.at) - new Date(a.at));
+}
+
+// اللي اتعمل النهاردة (أو في الفترة الأخيرة) — عشان نقدر نرجّعه بالغلط
+export function kitchenDoneList() {
+  const done = kitchenDoneSet();
+  return S.sales
+    .filter((s) => s && done.has(s.id))
+    .sort((a, b) => new Date(done.get(b.id) || 0) - new Date(done.get(a.id) || 0))
+    .slice(0, 60);
 }
 
 /* ---------------- تقفيل اليوم ---------------- */
