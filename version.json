@@ -1,6 +1,6 @@
 {
-  "version": "1.5.2",
-  "buildDate": "2026-12-24",
-  "notes": "عدّاد بسيط لمرات فتح البرنامج (اختياري، من غير أي بيانات شخصية).",
+  "version": "1.6.0",
+  "buildDate": "2026-12-28",
+  "notes": "حساب لكل عميل: دخول بالإيميل، والبيانات بتتحفظ في حسابه وتتزامن لوحدها. كل حاجة لسه شغالة بدون إنترنت.",
   "apkUrl": "https://github.com/hasabat-apps-eg/hisabatek/releases/latest/download/hisabatek.apk"
 }
