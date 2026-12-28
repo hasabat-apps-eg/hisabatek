@@ -4,12 +4,13 @@ import { state, save, replaceState, freshState, prefs, setPref, cashInHand, rece
 import { go } from '../nav.js';
 import { refresh } from '../bus.js';
 import { licenseStatus, activate, prettyCode, TRIAL_DAYS, ensureLicense } from '../license.js';
-import { isStandalone, installApp } from '../app.js';
+import { isStandalone, installApp, applyUpdate } from '../app.js';
 import { payBoxHTML, bindPayBox } from '../paybox.js';
 import { contactHTML } from '../contact.js';
 import { diagRows, bugReportLink, platform } from '../diag.js';
 import { APP_VERSION } from '../config.js';
 import { checkUpdate } from '../update.js';
+import { showWhatsNew } from '../whatsnew.js';
 import { L, LABELS } from '../labels.js';
 import { hasPin, setPin, clearPin, pinSetAt } from '../applock.js';
 import { cashierOn, hasCashierCode, setCashierCode, verifyCashierCode, turnOffCashier, turnOnCashier, applyCashierClass } from '../cashier.js';
@@ -31,6 +32,7 @@ const I = {
   inv: '<path d="M6 3h9l4 4v14H6V3Z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
   cart: '<path d="M6 6h15l-1.8 8.5a2 2 0 0 1-2 1.6H9.2a2 2 0 0 1-2-1.6L5.2 4H3"/>',
   up: '<path d="M12 3v18M7 8l5-5 5 5"/>',
+  fire: '<path d="M12 3c3.2 3.6 5.2 6.2 5.2 9.2A5.2 5.2 0 0 1 12 17.4a5.2 5.2 0 0 1-5.2-5.2C6.8 9.2 8.8 6.6 12 3Z"/><path d="M12 20.5v.5"/>',
   user: '<circle cx="12" cy="8" r="3.4"/><path d="M4.5 20c0-3.4 3-5.6 7.5-5.6s7.5 2.2 7.5 5.6"/>',
   truck: '<path d="M3 7h11v9H3V7Z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l1.7-1.3-1.9-3.3-2 .8a7.7 7.7 0 0 0-2.6-1.5L14.3 3H9.7l-.3 2.2a7.7 7.7 0 0 0-2.6 1.5l-2-.8-1.9 3.3 1.7 1.3a7.6 7.6 0 0 0 0 3l-1.7 1.3 1.9 3.3 2-.8a7.7 7.7 0 0 0 2.6 1.5l.3 2.2h4.6l.3-2.2a7.7 7.7 0 0 0 2.6-1.5l2 .8 1.9-3.3-1.7-1.3Z"/>',
@@ -72,6 +74,7 @@ function hub(root) {
       ${row(I.cart, 'المشتريات', 'شراء بضاعة وتحديث التكلفة', '', 'data-go="/purchases"')}
       ${row(I.up, 'المصاريف', 'إيجار، كهرباء، مرتبات', '', 'data-go="/expenses"')}
       ${row(I.inv, 'تقفيل اليوم', 'المتوقع في الدرج مقابل اللي عدّيته', '', 'data-go="/close"')}
+      ${state().shop.preset === 'clothes' ? '' : row(I.fire, 'طلبات المطبخ', 'شاشة جهاز المطبخ — الطلبات بتيجي لوحدها وتتطبع', '', 'data-go="/kitchen"')}
       ${row(I.truck, 'الأوردرات والشحن', 'طلبات العملاء والمندوبين', '', 'data-go="/orders"')}
     </div>
 
@@ -95,6 +98,7 @@ function hub(root) {
         <div class="li-end muted">›</div>
       </div>
       ${row(I.down, 'التحديثات', 'النسخة ' + APP_VERSION + ' · شوف الجديد', '', 'data-updates')}
+      ${row(I.info, 'ما الجديد', 'اللي اتغيّر في النسخة ' + APP_VERSION, '', 'data-whatsnew')}
       ${row(I.info, 'بلغ عن مشكلة', 'ابعتلنا التفاصيل على واتساب', '', 'data-bug')}
       ${row(I.info, 'عن حساباتك', 'الإصدار ' + APP_VERSION + ' · يعمل بدون إنترنت', '', 'data-about')}
     </div>
@@ -103,6 +107,7 @@ function hub(root) {
   `;
   root.querySelectorAll('[data-go]').forEach((el) => el.onclick = () => go(el.dataset.go));
   const upd = root.querySelector('[data-updates]'); if (upd) upd.onclick = () => updatesSheet();
+  const wn = root.querySelector('[data-whatsnew]'); if (wn) wn.onclick = () => showWhatsNew(true);
   const bug = root.querySelector('[data-bug]'); if (bug) bug.onclick = () => openBug();
   root.querySelector('#install').onclick = () => go('/install');
   root.querySelector('[data-about]').onclick = () => sheet({
@@ -520,15 +525,16 @@ function updatesSheet() {
         <div class="li-sub">${esc(info.buildDate || '')}</div>
         <p class="small" style="margin-top:8px;line-height:1.8">${esc(notes)}</p>
       </div>
-      <div class="small muted" style="margin-top:12px;line-height:1.8">التطبيق بيحدّث نفسه أوتوماتيك لما تفتحه والنت شغال. لو في نسخة أندرويد جديدة هيظهرلك شريط «في نسخة جديدة».</div>`,
+      <div class="small muted" style="margin-top:12px;line-height:1.8">التطبيق بيحدّث نفسه أوتوماتيك لما تفتحه والنت شغال، وبياناتك وحسابك بيفضلوا زي ما هما بعد التحديث.</div>`,
     foot: `<div class="row" style="gap:8px"><button class="btn btn-soft grow" id="chk">اتأكد من التحديث</button><button class="btn btn-ghost" data-x>تمام</button></div>`,
     onMount(el, close) {
       el.querySelector('[data-x]').onclick = close;
       el.querySelector('#chk').onclick = async () => {
         const u = await checkUpdate();
         if (!u) { toast('النسخة محدّثة', 'ok'); return; }
-        toast('في نسخة جديدة ' + u.version, 'ok');
-        if (u.apkUrl) window.open(u.apkUrl, '_blank', 'noopener');
+        close();
+        // التحديث جوه التطبيق نفسه: مفيش أي لينك خارجي
+        applyUpdate('بنحدّث التطبيق لنسخة ' + u.version + '… بياناتك وحسابك في أمان');
       };
     },
   });
