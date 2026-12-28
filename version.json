@@ -1,6 +1,6 @@
 {
-  "version": "1.8.6",
+  "version": "1.8.7",
   "buildDate": "2026-12-28",
-  "notes": "نسخة 1.8.6: توضيح مزامنة البيانات مع الحساب في شاشة البداية.",
+  "notes": "نسخة 1.8.7: إصلاح تحديث التطبيق على الأجهزة اللي عليها نسخة أقدم.",
   "apkUrl": "https://github.com/hasabat-apps-eg/hisabatek/releases/latest/download/hisabatek.apk"
 }
