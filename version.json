@@ -1,6 +1,6 @@
 {
-  "version": "1.8.5",
+  "version": "1.8.6",
   "buildDate": "2026-12-28",
-  "notes": "نسخة 1.8.5: إصلاح إن شريط التحديث كان ممكن يغطّي أزرار آخر الشاشة (زي «مسح كل البيانات») ويمنع الضغط عليها.",
+  "notes": "نسخة 1.8.6: توضيح مزامنة البيانات مع الحساب في شاشة البداية.",
   "apkUrl": "https://github.com/hasabat-apps-eg/hisabatek/releases/latest/download/hisabatek.apk"
 }
