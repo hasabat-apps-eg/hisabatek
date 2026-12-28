@@ -47,6 +47,8 @@ function setTrialChip() {
   const txt = $('#trial-chip-text');
   const st = licenseStatus();
   if (!chip) return;
+  // حساب المالك: مفيش شريط تجربة ولا عدّاد خالص — الـ CSS بيعرض الشريط بـ display:flex، فبنستخدم .hidden
+  chip.classList.toggle('hidden', st.mode === 'owner');
   if (st.mode === 'owner') { chip.hidden = true; return; }
   if (st.mode === 'active') {
     chip.hidden = false; chip.classList.remove('warn');
