@@ -1,6 +1,6 @@
 {
-  "version": "1.9.3",
-  "buildDate": "2026-12-28",
-  "notes": "نسخة 1.9.3: علامة «جديد» وسهم إرشادي على المنيو الأونلاين وطلبات المطبخ، والتاريخ والوقت بأرقام عربية على الفاتورة وتيكيت المطبخ.",
+  "version": "1.9.4",
+  "buildDate": "2026-12-29",
+  "notes": "نسخة 1.9.4: توضيح مزامنة البيانات مع الحساب في شاشة البداية.",
   "apkUrl": "https://github.com/hasabat-apps-eg/hisabatek/releases/latest/download/hisabatek.apk"
 }
