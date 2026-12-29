@@ -138,8 +138,8 @@ function hub(root) {
   root.querySelector('[data-about]').onclick = () => sheet({
     title: 'عن حساباتك',
     body: `<p class="small" style="line-height:1.8">حساباتك — برنامج حسابات عربي للمطاعم ومحلات الملابس.<br>
-      بياناتك محفوظة على جهازك فقط، والتطبيق بيعمل بدون إنترنت.<br>
-      الإصدار 1.0<br><br>
+      بياناتك بتتخزن على جهازك وبتشتغل بدون إنترنت، وبتتزامن مع حسابك.<br>
+      الإصدار ${APP_VERSION}<br><br>
       <b>نصيحة:</b> اعمل نسخة احتياطية أسبوعياً من صفحة النسخ الاحتياطي، واحفظ الملف على واتساب أو جوجل درايف.</p>`,
     foot: '<button class="btn btn-ghost btn-block" data-x>تمام</button>',
     onMount(el, close) { el.querySelector('[data-x]').onclick = close; },
@@ -152,7 +152,7 @@ function setup(root) {
     <div style="padding:14px 2px 0">
       <div class="lock-mark" style="margin:0 0 14px">ح</div>
       <h1 style="font-size:24px;font-weight:700;letter-spacing:-.4px">أهلاً بيك في حساباتك</h1>
-      <p class="muted" style="font-size:13.5px;margin-top:6px">دقيقتين ونكون جاهزين. بياناتك بتتخزن على جهازك وبتشتغل بدون إنترنت، وبتتزامن مع حسابك عشان تفتح من أكتر من جهاز</p>
+      <p class="muted" style="font-size:13.5px;margin-top:6px">دقيقتين ونكون جاهزين. بياناتك بتتخزن على جهازك وبتشتغل بدون إنترنت، وبتتزامن مع حسابك عشان تفتح من أكتر من جهاز.</p>
     </div>
     <div class="card pad" style="margin-top:16px">
       <div class="field"><label>اسم المحل / المطعم</label>
