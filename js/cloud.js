@@ -14,6 +14,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { state, replaceState, mergeRemote, applyReset, applyRemoteShop, markAllPending, pendingChanges, markPushed, KINDS, importOnlineOrder } from './store.js';
 import { autoBackup } from './backup.js';
+import { logError } from './diag.js';
 import { refresh } from './bus.js';
 import { SUPABASE } from './backend-config.js';
 import { createClient } from '../vendor/supabase.js';
@@ -38,6 +39,9 @@ let syncing = null;
 let booted = false;
 const authListeners = new Set();
 const statusListeners = new Set();
+const recoveryListeners = new Set();
+let recovering = false;   // فاتح التطبيق من لينك استعادة كلمة السر
+let linkError = '';       // لينك انتهت صلاحيته أو مرفوض
 
 /* ---------------- أدوات صغيرة ---------------- */
 function readJSON(key, fallback) {
@@ -67,6 +71,11 @@ export function isAdmin() { return !!(session && session.email && session.email.
 export function onAuth(fn) { authListeners.add(fn); return () => authListeners.delete(fn); }
 function fireAuth() { authListeners.forEach((fn) => { try { fn(session); } catch (e) { console.warn(e); } }); }
 
+export function isRecovering() { return recovering; }
+export function takeLinkError() { const e = linkError; linkError = ''; return e; }
+export function onRecovery(fn) { recoveryListeners.add(fn); return () => recoveryListeners.delete(fn); }
+function fireRecovery() { recoveryListeners.forEach((fn) => { try { fn(); } catch (e) { console.warn(e); } }); }
+
 function stampOfRec(r) {
   if (!r) return 0;
   const t = r.updatedAt || r.at || r.createdAt || r.date || '';
@@ -82,7 +91,9 @@ function client() {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false,
+        // لازم true: لينك «نسيت كلمة السر» بيرجع التوكن في الهاش (#access_token=…&type=recovery)
+        // ولو قافلينها التطبيق بيتجاهل اللينك ويرجع لنفس شاشة الدخول
+        detectSessionInUrl: true,
         storageKey: 'hisabatek.session.v1',
       },
     });
@@ -119,8 +130,28 @@ function arabicError(err) {
   if (/row-level security|permission denied|insufficient privilege|does not exist/.test(m)) return 'مفيش صلاحية للبيانات دي';
   if (/user is banned/.test(m)) return 'الحساب ده موقوف. كلّم خدمة العملاء';
   if (/cannot delete self/.test(m)) return 'مش ممكن تحذف حسابك انت من هنا';
+  if (/new password should be different|should be different from the old/.test(m)) return 'كلمة السر الجديدة لازم تكون مختلفة عن القديمة';
+  if (/for security purposes|only request this after/.test(m)) return 'استنى شوية قبل ما تطلب لينك جديد';
+  if (/email link is invalid or has expired|otp_expired|token has expired|invalid or has expired/.test(m)) return 'اللينك ده انتهت صلاحيته — اطلب لينك جديد';
+  if (/rate limit|rate_limit/.test(m)) return 'محاولات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
+  if (/navigator lock|lockmanager|lock.*timed out|timed out.*lock/.test(m)) return 'التطبيق كان مشغول لحظة — دوس «دخول» تاني';
+  if (/invalid api key|no api key|invalid apikey|missing apikey/.test(m)) return 'إعدادات السيرفر مش مظبوطة — كلّم خدمة العملاء';
+  if (/user not found|user_not_found/.test(m)) return 'الإيميل ده مش متسجل — اعمل «حساب جديد»';
+  if (/session missing|auth session missing|session_not_found/.test(m)) return 'الجلسة انتهت — سجّل دخول تاني';
+  if (/timed out|timeout|aborted|abort/.test(m)) return 'السيرفر خد وقت طويل — جرّب تاني';
+  if (/unexpected_failure|database error|internal server error|bad gateway|service unavailable|gateway timeout|^5\d\d/.test(m)) return 'السيرفر مش رادّ دلوقتي — استنى دقيقة وجرّب تاني';
   if (/not allowed/.test(m)) return 'مش مسموح';
   return 'حصل خطأ — جرّب تاني';
+}
+
+// نفس رسالة الخطأ، ومعاها النص الأصلي عشان يبان في «التفاصيل» ويسهل التشخيص
+function authError(err) {
+  const e = new Error(arabicError(err));
+  const raw = String((err && (err.message || err.error_description || err.code)) || '').trim();
+  const code = String((err && (err.code || err.status || '')) || '').trim();
+  e.detail = { raw: raw.slice(0, 300), code };
+  try { logError(raw || e.message); } catch (e2) {}
+  return e;
 }
 
 /* ---------------- بيانات الحساب (profiles) ---------------- */
@@ -147,13 +178,13 @@ async function fetchProfile(uid) {
   const { data, error } = await client().from('profiles')
     .select('id,email,shop_name,blocked,updated_ms,meta,reset_ms,shop_ms,server_touch')
     .eq('id', uid).maybeSingle();
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return data || null;
 }
 
 async function pushProfile(payload) {
   const { data, error } = await client().from('profiles').upsert(payload, { onConflict: 'id' }).select('server_touch');
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return data && data[0] ? data[0].server_touch : '';
 }
 
@@ -174,7 +205,7 @@ async function pushRecords(uid, puts, dels) {
   for (let i = 0; i < rows.length; i += BATCH) {
     const part = rows.slice(i, i + BATCH);
     const { error } = await client().from('records').upsert(part, { onConflict: 'user_id,kind,id' });
-    if (error) throw new Error(arabicError(error));
+    if (error) throw authError(error);
   }
   return rows.length;
 }
@@ -191,7 +222,7 @@ async function pullRecords(uid, st) {
     q = q.gte('server_ms', from);
   }
   const { data, error } = await q;
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return data || [];
 }
 
@@ -201,7 +232,7 @@ export async function loadMenuLink() {
   if (!isConfigured() || !session) return null;
   const { data, error } = await client().from('menu_links')
     .select('token,enabled').eq('user_id', session.uid).maybeSingle();
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return data || null;
 }
 
@@ -210,7 +241,7 @@ export async function saveMenuLink(token, enabled) {
   const now = Date.now();
   const { error } = await client().from('menu_links')
     .upsert({ user_id: session.uid, token, enabled: !!enabled, updated_ms: now, created_ms: now }, { onConflict: 'user_id' });
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return true;
 }
 
@@ -218,7 +249,7 @@ export async function setMenuEnabled(enabled) {
   if (!session) throw new Error('مش داخل بحساب');
   const { error } = await client().from('menu_links')
     .update({ enabled: !!enabled, updated_ms: Date.now() }).eq('user_id', session.uid);
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return true;
 }
 
@@ -388,7 +419,7 @@ export async function signIn(email, password) {
   const mail = String(email || '').trim();
   const pass = String(password || '');
   const { data, error } = await client().auth.signInWithPassword({ email: mail, password: pass });
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   remember(data.session || { user: data.user });
   const r = await syncNow();
   if (r.reason === 'blocked') {
@@ -403,7 +434,7 @@ export async function signUp(email, password) {
   const mail = String(email || '').trim();
   const pass = String(password || '');
   const { data, error } = await client().auth.signUp({ email: mail, password: pass });
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   if (!data.session) {
     throw new Error('الحساب اتعمل — افتح بريدك واضغط لينك التأكيد وبعدين ادخل.');
   }
@@ -416,7 +447,21 @@ export async function sendReset(email) {
   const mail = String(email || '').trim();
   const redirectTo = location.origin + location.pathname;
   const { error } = await client().auth.resetPasswordForEmail(mail, { redirectTo });
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
+  return true;
+}
+
+// كلمة سر جديدة من لينك الاستعادة (الجلسة اللي جاية من اللينك هي اللي بتسمح بالتغيير)
+export async function updatePassword(pass) {
+  const p = String(pass || '');
+  if (p.length < 6) throw new Error('كلمة السر قصيرة — ٦ حروف أو أرقام على الأقل');
+  let cur = null;
+  try { const r = await client().auth.getSession(); cur = (r && r.data && r.data.session) || null; } catch (e) { cur = null; }
+  if (!cur) throw new Error('اللينك ده انتهت صلاحيته — اطلب لينك جديد من «نسيت كلمة السر؟»');
+  const { data, error } = await client().auth.updateUser({ password: p });
+  if (error) throw authError(error);
+  recovering = false;
+  if (data && data.user) remember({ user: data.user, access_token: cur.access_token });
   return true;
 }
 
@@ -457,13 +502,13 @@ export async function wipeAccount() {
   const uid = session.uid;
   const ms = Date.now();
   let e = (await client().from('records').delete().eq('user_id', uid)).error;
-  if (e) throw new Error(arabicError(e));
+  if (e) throw authError(e);
   e = (await client().from('data_chunks').delete().eq('user_id', uid)).error;
-  if (e) throw new Error(arabicError(e));
+  if (e) throw authError(e);
   const upd = await client().from('profiles')
     .update({ reset_ms: ms, meta: '{}', shop_name: '', updated_ms: ms, shop_ms: ms, updated_at: new Date(ms).toISOString() })
     .eq('id', uid).select('server_touch');
-  if (upd.error) throw new Error(arabicError(upd.error));
+  if (upd.error) throw authError(upd.error);
   const touch = upd.data && upd.data[0] ? upd.data[0].server_touch : '';
   applyReset();
   saveSyncStore({
@@ -483,7 +528,7 @@ export async function adminList() {
     .select('id,email,shop_name,blocked,updated_ms,meta')
     .order('updated_ms', { ascending: false })
     .limit(300);
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return (data || []).map((p) => {
     let meta = {};
     try { meta = JSON.parse(p.meta || '{}'); } catch (e) {}
@@ -503,7 +548,7 @@ export async function adminList() {
 export async function adminSetBlocked(uid, blocked) {
   if (!isAdmin()) throw new Error('مش مسموح');
   const { error } = await client().from('profiles').update({ blocked: !!blocked }).eq('id', uid);
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return true;
 }
 
@@ -512,7 +557,7 @@ export async function adminDeleteAccount(uid) {
   if (!isAdmin()) throw new Error('مش مسموح');
   if (session && session.uid === uid) throw new Error('مش ممكن تحذف حسابك انت من هنا');
   const { error } = await client().rpc('delete_account', { target: uid });
-  if (error) throw new Error(arabicError(error));
+  if (error) throw authError(error);
   return true;
 }
 
@@ -532,9 +577,18 @@ export function initCloud() {
   booted = true;
   session = readJSON(AUTH_KEY, null);
   if (session && session.uid) fireAuth();
+  // فاتح من لينك استعادة كلمة السر؟ Supabase بيرجع التوكن في الهاش
+  try {
+    const hash = String(location.hash || '');
+    if (/[#&]type=recovery/.test(hash)) recovering = true;
+    else if (/error_code=otp_expired|error=access_denied|error_code=.*expired/.test(hash)) {
+      linkError = 'اللينك ده انتهت صلاحيته — اطلب لينك جديد من «نسيت كلمة السر؟»';
+    }
+  } catch (e) {}
   if (!isConfigured()) { setStatus('nosetup'); return; }
 
   client().auth.onAuthStateChange((evt, s) => {
+    if (evt === 'PASSWORD_RECOVERY') { recovering = true; fireRecovery(); }
     if (s && s.user) remember(s);
     else if (evt === 'SIGNED_OUT') remember(null);
   });
@@ -547,7 +601,8 @@ export function initCloud() {
     } else if (session) {
       remember(null);
     }
-  }).catch(() => {});
+    if (recovering) fireRecovery();
+  }).catch(() => { if (recovering) fireRecovery(); });
 
   window.addEventListener('online', () => { if (session) { setStatus('idle'); scheduleSync(400); } });
   window.addEventListener('offline', () => setStatus('offline'));
