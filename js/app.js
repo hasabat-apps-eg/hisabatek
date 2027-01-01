@@ -25,7 +25,7 @@ import * as kitchen from './screens/kitchen.js';
 import * as account from './screens/account.js';
 import * as menuonline from './screens/menuonline.js';
 import { showGate } from './screens/account.js';
-import { initCloud, markLocalChange, isSignedIn, isConfigured, syncNow } from './cloud.js';
+import { initCloud, markLocalChange, isSignedIn, isConfigured, syncNow, onAuth, isRecovering } from './cloud.js';
 import { initLive, onArrival } from './live.js';
 import { showWhatsNew, markNewSeen } from './whatsnew.js';
 
@@ -462,12 +462,24 @@ function boot() {
   initCloud();
   onChange(markLocalChange);
   const b = $('#boot'); if (b) b.remove();
+  // فاتح من لينك «نسيت كلمة السر»؟ نعرض شاشة كلمة سر جديدة الأول
+  if (isConfigured() && isRecovering()) {
+    account.showRecovery(() => startApp());
+    return;
+  }
   // لو إعدادات Firebase فاضية (نسخة قديمة أو نشر ناقص) التطبيق بيكمل عادي من غير بوابة
   if (!isSignedIn() && isConfigured()) {
     showGate(() => startApp());
     return;
   }
   startApp();
+  // الجلسة انتهت بعد ما التطبيق فتح (توكن قديم مثلًا): نرجّعه لشاشة الدخول
+  // بدل ما يفضل شغال من غير حساب ومن غير ما يعرف
+  onAuth((s) => {
+    if (s || !isConfigured()) return;
+    if (document.getElementById('authgate') || document.getElementById('recovery')) return;
+    showGate(() => startApp());
+  });
 }
 
 /* ---------------- إعادة الرسم بعد المزامنة ----------------
