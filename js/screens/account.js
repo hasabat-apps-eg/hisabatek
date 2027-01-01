@@ -45,6 +45,12 @@ export function showGate(onDone) {
   const emailEl = el.querySelector('#au-email');
   const passEl = el.querySelector('#au-pass');
   const errEl = el.querySelector('#au-err');
+  // لينك استعادة قديم/مرفوض: نقول السبب بدل ما الشاشة تبقى فاضية
+  const le = cloud.takeLinkError();
+  if (le) {
+    errEl.textContent = le;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  }
   const goBtn = el.querySelector('#au-go');
   const hint = el.querySelector('#au-hint');
 
@@ -70,6 +76,7 @@ export function showGate(onDone) {
     const email = emailEl.value.trim();
     const pass = passEl.value;
     errEl.textContent = '';
+    try { if (email) localStorage.setItem('hisabatek.lastemail.v1', email); } catch (e) {}
     if (!email) { errEl.textContent = 'اكتب الإيميل'; emailEl.focus(); return; }
     if (!pass) { errEl.textContent = 'اكتب كلمة السر'; passEl.focus(); return; }
     goBtn.disabled = true;
@@ -84,6 +91,7 @@ export function showGate(onDone) {
       if (onDone) onDone();
     } catch (e) {
       errEl.textContent = e.message || 'حصل خطأ — جرّب تاني';
+      showErrDetail(errEl, e);
       goBtn.disabled = false;
       goBtn.textContent = label;
     }
@@ -99,13 +107,94 @@ export function showGate(onDone) {
     try {
       await cloud.sendReset(email);
       errEl.style.color = '#0F5B4A';
-      errEl.textContent = 'بعتنالك لينك على ' + email + ' — افتحه وغيّر كلمة السر. لو مش لاقيه شوف الـ Spam.';
+      errEl.textContent = 'بعتنالك لينك على ' + email + ' — افتحه واكتب كلمة سر جديدة في التطبيق. لو مش لاقيه شوف الـ Spam.';
     } catch (e) {
       errEl.style.color = '#B3261E';
       errEl.textContent = e.message || 'مش قادر أبعت اللينك دلوقتي';
     }
   };
   setTimeout(() => emailEl.focus(), 200);
+  // نفضل فاكرين آخر إيميل اتكتب، عشان مايكتبهوش كل مرة
+  try {
+    const last = localStorage.getItem('hisabatek.lastemail.v1');
+    if (last && !emailEl.value) emailEl.value = last;
+  } catch (e) {}
+}
+
+/* ---------------- كلمة سر جديدة (لينك الاستعادة من الإيميل) ---------------- */
+export function showRecovery(onDone) {
+  if (document.getElementById('authgate') || document.getElementById('recovery')) return;
+  const s = cloud.getSession();
+  const mail = (s && s.email) || '';
+  const el = h(`<div class="lock" id="recovery" style="z-index:76">
+    <div class="lock-inner">
+      <img class="lock-mark" src="icons/icon-192.png" alt="" width="74" height="74">
+      <h2>كلمة سر جديدة</h2>
+      <p>${mail ? 'الحساب: <span dir="ltr">' + esc(mail) + '</span><br>' : ''}اكتب كلمة السر الجديدة، وبعدها هتدخل على طول.</p>
+
+      <div class="field" style="text-align:right;margin-top:16px">
+        <label>كلمة السر الجديدة</label>
+        <input class="input" id="rc-pass" type="password" autocomplete="new-password" dir="ltr" placeholder="••••••">
+        <div class="hint">٦ حروف أو أرقام على الأقل</div>
+      </div>
+      <div class="field" style="text-align:right">
+        <label>تأكيد كلمة السر</label>
+        <input class="input" id="rc-pass2" type="password" autocomplete="new-password" dir="ltr" placeholder="••••••">
+      </div>
+
+      <div class="small" id="rc-err" style="color:#B3261E;min-height:18px;margin:2px 0 8px;text-align:right;line-height:1.5"></div>
+
+      <button class="btn btn-primary btn-block" id="rc-go">احفظ كلمة السر وادخل</button>
+      <p class="small muted" style="margin-top:16px;line-height:1.85">الكلمة دي هتشتغل على كل الأجهزة. بيانات محلك اللي على الجهاز مش هتتغير.<br>
+      لو اللينك قديم وقال إنه انتهت صلاحيته، ارجع لشاشة الدخول واطلب لينك جديد من «نسيت كلمة السر؟».</p>
+    </div>
+  </div>`);
+  document.body.appendChild(el);
+  document.body.classList.add('locked');
+  // نشيل التوكن من اللينك عشان لو عمل تحديث للصفحة مايتكررش
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+
+  const passEl = el.querySelector('#rc-pass');
+  const pass2El = el.querySelector('#rc-pass2');
+  const errEl = el.querySelector('#rc-err');
+  const goBtn = el.querySelector('#rc-go');
+
+  const submit = async () => {
+    const p1 = passEl.value;
+    const p2 = pass2El.value;
+    errEl.textContent = '';
+    if (!p1) { errEl.textContent = 'اكتب كلمة السر الجديدة'; passEl.focus(); return; }
+    if (p1.length < 6) { errEl.textContent = 'كلمة السر قصيرة — ٦ حروف أو أرقام على الأقل'; passEl.focus(); return; }
+    if (p1 !== p2) { errEl.textContent = 'الكلمتين مش زي بعض'; pass2El.focus(); return; }
+    goBtn.disabled = true;
+    goBtn.textContent = 'بيحفظ…';
+    try {
+      await cloud.updatePassword(p1);
+      el.remove();
+      document.body.classList.remove('locked');
+      toast('تم تغيير كلمة السر — أهلاً بيك', 'ok');
+      if (onDone) onDone();
+    } catch (e) {
+      errEl.textContent = e.message || 'مش قادر أحفظ كلمة السر — جرّب تاني';
+      showErrDetail(errEl, e);
+      goBtn.disabled = false;
+      goBtn.textContent = 'احفظ كلمة السر وادخل';
+    }
+  };
+  goBtn.onclick = submit;
+  pass2El.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+  setTimeout(() => passEl.focus(), 200);
+}
+
+// سطر التفاصيل التقني تحت رسالة الخطأ — بيسهّل التشخيص وبيبان صغير
+function showErrDetail(errEl, e) {
+  const raw = e && e.detail && e.detail.raw;
+  if (!raw || raw === e.message) return;
+  const d = document.createElement('div');
+  d.className = 'small muted';
+  d.style.cssText = 'margin-top:4px;direction:ltr;text-align:left;font-size:11px;opacity:.8;word-break:break-word';
+  d.textContent = 'التفاصيل: ' + raw + (e.detail.code ? ' (' + e.detail.code + ')' : '');
+  errEl.appendChild(d);
 }
 
 /* ---------------- نصوص حالة المزامنة ---------------- */
