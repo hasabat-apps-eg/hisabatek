@@ -130,7 +130,8 @@ export function showRecovery(onDone) {
     <div class="lock-inner">
       <img class="lock-mark" src="icons/icon-192.png" alt="" width="74" height="74">
       <h2>كلمة سر جديدة</h2>
-      <p>${mail ? 'الحساب: <span dir="ltr">' + esc(mail) + '</span><br>' : ''}اكتب كلمة السر الجديدة، وبعدها هتدخل على طول.</p>
+      <p>اكتب كلمة السر الجديدة، وبعدها هتدخل على طول.</p>
+      <div class="small muted" id="rc-mail" style="margin-top:6px;direction:ltr"></div>
 
       <div class="field" style="text-align:right;margin-top:16px">
         <label>كلمة السر الجديدة</label>
@@ -151,8 +152,16 @@ export function showRecovery(onDone) {
   </div>`);
   document.body.appendChild(el);
   document.body.classList.add('locked');
-  // نشيل التوكن من اللينك عشان لو عمل تحديث للصفحة مايتكررش
-  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+
+  // الإيميل بيبان أول ما الجلسة الجاية من اللينك تجهز (مش متزامن)
+  const mailEl = el.querySelector('#rc-mail');
+  const fillMail = () => {
+    const s2 = cloud.getSession();
+    if (mailEl && s2 && s2.email) mailEl.textContent = 'الحساب: ' + s2.email;
+  };
+  fillMail();
+  const offAuth = cloud.onAuth(() => { fillMail(); if (cloud.getSession()) offAuth(); });
+  setTimeout(fillMail, 1500);
 
   const passEl = el.querySelector('#rc-pass');
   const pass2El = el.querySelector('#rc-pass2');
@@ -170,6 +179,8 @@ export function showRecovery(onDone) {
     goBtn.textContent = 'بيحفظ…';
     try {
       await cloud.updatePassword(p1);
+      // نشيل التوكن من اللينك بعد ما خلصنا، عشان تحديث الصفحة مايعيدش الشاشة
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
       el.remove();
       document.body.classList.remove('locked');
       toast('تم تغيير كلمة السر — أهلاً بيك', 'ok');
